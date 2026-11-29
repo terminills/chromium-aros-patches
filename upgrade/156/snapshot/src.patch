@@ -60849,7 +60849,7 @@ index 0a8db62080e2e8a182467c60d1174bb40c198ec5..7c3cc3818f7b34a810247dd7a7a20185
      sources += [
        "memory_usage_monitor_posix.cc",
 diff --git a/third_party/blink/renderer/controller/blink_initializer.cc b/third_party/blink/renderer/controller/blink_initializer.cc
-index cfced2ae753c8f78b0c3ae1bf9b1b8a65999f894..68421e053809cc09b9f1e303104bb27e235e9d3c 100644
+index cfced2ae753c8f78b0c3ae1bf9b1b8a65999f894..fc66718fd15ba58be94fd19de6a68f91758f8069 100644
 --- a/third_party/blink/renderer/controller/blink_initializer.cc
 +++ b/third_party/blink/renderer/controller/blink_initializer.cc
 @@ -35,6 +35,18 @@
@@ -60871,17 +60871,18 @@ index cfced2ae753c8f78b0c3ae1bf9b1b8a65999f894..68421e053809cc09b9f1e303104bb27e
  #include "base/task/single_thread_task_runner.h"
  #include "build/build_config.h"
  #include "mojo/public/cpp/bindings/binder_map.h"
-@@ -62,6 +74,9 @@
+@@ -62,6 +74,10 @@
  #include "third_party/blink/renderer/core/frame/local_frame.h"
  #include "third_party/blink/renderer/core/loader/loader_factory_for_frame.h"
  #include "third_party/blink/renderer/modules/ml/webnn/webnn_introspection_impl.h"
 +#if BUILDFLAG(IS_AROS)
 +#include "third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.h"
++#include "base/aros/process_local.h"
 +#endif
  #include "third_party/blink/renderer/platform/bindings/v8_per_isolate_data.h"
  #include "third_party/blink/renderer/platform/disk_data_allocator.h"
  #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
-@@ -155,9 +170,16 @@ void InitializeCommon(Platform* platform, mojo::BinderMap* binders) {
+@@ -155,9 +171,16 @@ void InitializeCommon(Platform* platform, mojo::BinderMap* binders) {
  
    GetBlinkInitializer().RegisterInterfaces(*binders);
  
@@ -60898,7 +60899,7 @@ index cfced2ae753c8f78b0c3ae1bf9b1b8a65999f894..68421e053809cc09b9f1e303104bb27e
  
    GetBlinkInitializer().RegisterMemoryWatchers(platform);
  
-@@ -215,6 +237,79 @@ v8::Isolate* CreateMainThreadIsolate() {
+@@ -215,6 +238,83 @@ v8::Isolate* CreateMainThreadIsolate() {
    return V8Initializer::InitializeMainThread();
  }
  
@@ -60906,7 +60907,9 @@ index cfced2ae753c8f78b0c3ae1bf9b1b8a65999f894..68421e053809cc09b9f1e303104bb27e
 +bool CloseRendererViewsForArosShutdown() {
 +  CHECK(IsMainThread());
 +  auto& views = WebViewImpl::AllInstances();
-+  LOG(INFO) << "[Chromium:AROS:ViewTeardown] closing views=" << views.size();
++  LOG(INFO) << "[Chromium:AROS:ViewTeardown] identity="
++            << base::aros::CurrentProcessIdentity()
++            << " closing views=" << views.size();
 +  // AllInstances is owner-local on AROS. Close detaches frames and erases the
 +  // view; reacquire begin each time because callbacks may close other views.
 +  while (!views.empty())
@@ -60955,7 +60958,9 @@ index cfced2ae753c8f78b0c3ae1bf9b1b8a65999f894..68421e053809cc09b9f1e303104bb27e
 +                 << WorkerThread::WorkerThreadCount();
 +    return false;
 +  }
-+  LOG(INFO) << "[Chromium:AROS:IsolateRetire] internal pages destroyed="
++  LOG(INFO) << "[Chromium:AROS:IsolateRetire] identity="
++            << base::aros::CurrentProcessIdentity()
++            << " internal pages destroyed="
 +            << Page::DestroyRemainingPagesForAros();
 +  v8::HeapStatistics stats;
 +  isolate->GetHeapStatistics(&stats);
@@ -63554,10 +63559,21 @@ index e85f9c75e8ed6961ef75c1899e93ce12a9af3521..380ec1a4b3cdd4e1e2fcb7824b6c566b
  
  std::unique_ptr<CrossThreadFetchClientSettingsObjectData>
 diff --git a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc b/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
-index b7b7c5a581dcbac01a9fba39c6a8d9ed82a75d51..f8fd238c0f7953a81053cf985d6569f1c339c5a3 100644
+index b7b7c5a581dcbac01a9fba39c6a8d9ed82a75d51..7710fe28b601a250b3aaca81e2cbfefd8e5048ae 100644
 --- a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
 +++ b/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
-@@ -435,6 +435,29 @@ class PeerConnectionStaticDeps {
+@@ -2,6 +2,10 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++#include "build/build_config.h"
++#if BUILDFLAG(IS_AROS)
++#include "base/aros/process_local.h"
++#endif
+ #include "third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.h"
+ 
+ #include <stddef.h>
+@@ -435,6 +439,29 @@ class PeerConnectionStaticDeps {
      }
    }
  
@@ -63587,7 +63603,25 @@ index b7b7c5a581dcbac01a9fba39c6a8d9ed82a75d51..f8fd238c0f7953a81053cf985d6569f1
    std::unique_ptr<webrtc::Metronome> CreateDecodeMetronome() {
      CHECK(decode_metronome_source_);
      return decode_metronome_source_->CreateWebRtcMetronome();
-@@ -694,6 +717,12 @@ void WaitForEncoderSupportReady(
+@@ -602,8 +629,17 @@ class PeerConnectionStaticDeps {
+ };
+ 
+ PeerConnectionStaticDeps& StaticDeps() {
++#if BUILDFLAG(IS_AROS)
++  // One set of WebRTC threads per renderer. In the resident engine an ordinary
++  // static is shared by every renderer: the threads would belong to whichever
++  // renderer started them first and outlive it.
++  struct PeerConnectionStaticDepsTag;
++  return base::aros::ProcessLocalValue<PeerConnectionStaticDeps,
++                                       PeerConnectionStaticDepsTag>();
++#else
+   DEFINE_THREAD_SAFE_STATIC_LOCAL(PeerConnectionStaticDeps, instance, ());
+   return instance;
++#endif
+ }
+ 
+ webrtc::Thread* GetSignalingThread() {
+@@ -694,6 +730,12 @@ void WaitForEncoderSupportReady(
  
  }  // namespace
  
@@ -63600,6 +63634,22 @@ index b7b7c5a581dcbac01a9fba39c6a8d9ed82a75d51..f8fd238c0f7953a81053cf985d6569f1
  // static
  const char PeerConnectionDependencyFactory::kSupplementName[] =
      "PeerConnectionDependencyFactory";
+@@ -1208,6 +1250,15 @@ void PeerConnectionDependencyFactory::DeleteIpcNetworkManager(
+ }
+ 
+ void PeerConnectionDependencyFactory::ContextDestroyed() {
++#if BUILDFLAG(IS_AROS)
++  if (network_manager_ && !GetWebRtcNetworkTaskRunner()) {
++    // No network thread to tell. Record which owner this lookup ran under.
++    LOG(ERROR) << "[Chromium:AROS:WebRTC] context destroyed without a network "
++                  "thread: identity="
++               << base::aros::CurrentProcessIdentity();
++    return;
++  }
++#endif
+   if (network_manager_) {
+     PostCrossThreadTask(
+         *GetWebRtcNetworkTaskRunner(), FROM_HERE,
 diff --git a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.h b/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.h
 index 3454302eb7534f37f2323946296b764d826dd1ee..0f12ddd9b6af684ac5f31cb872fd73f13763f96b 100644
 --- a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.h

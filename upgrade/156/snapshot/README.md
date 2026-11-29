@@ -1,6 +1,6 @@
 # Chromium 156 AROS migration snapshot
 
-Snapshot **782** targets Chromium **156.0.8078.96 / CEF 8078**. It is in progress,
+Snapshot **785** targets Chromium **156.0.8078.96 / CEF 8078**. It is in progress,
 not an RC. The repository root queues retain Chromium 124.
 
 The manifest contains patches for 22 modified repositories, including Chromium,
@@ -22,41 +22,52 @@ for tested build identities and unresolved DRM/session failures.
 Only matched companion modules should be loaded. QEMU tests do not establish
 physical-device qualification or commercial streaming-service compatibility.
 
-## Changes in snapshot 782
+## Changes in snapshots 782 and 785
 
 All of these concern the resident engine, where a renderer is a task that
-returns instead of a process that exits:
+returns instead of a process that exits, and where a function-local static of
+an ordinary type is one object for every renderer.
 
-- `chrome/browser/global_features.{cc,h}`: create `DefaultBrowserManager` on AROS.
-  The startup info bar and the Settings page use it on every desktop platform;
-  without it the host faulted on any run that was not a first run.
-- `third_party/webrtc/system_wrappers/include/metrics.h`: look WebRTC histograms
-  up per call instead of caching the pointer in a static, which outlived the
-  renderer that owned it.
-- `third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.*`,
-  `controller/blink_initializer.cc`: stop the renderer's WebRTC signaling and
-  network threads when its heap is retired.
-- `third_party/blink/renderer/platform/scheduler/main_thread/frame_scheduler_impl.cc`:
-  leave task queues alone that the scheduler shutdown has already detached.
-- `third_party/blink/renderer/core/page/page.*`: destroy internal pages still
-  registered at heap retirement and make page destruction idempotent. In the
-  test run no such page was ever found, so this change is unproven.
-- `third_party/webrtc/rtc_base/platform_thread.cc`, `thread.cc`: threads WebRTC
-  creates itself inherit their creator's process identity. Unproven: the fault
-  it was written for had another cause.
-- `third_party/blink/renderer/platform/peerconnection/video_codec_factory.cc`:
-  logged guard for a thread without a `Platform`; it has not fired since the
-  thread stop above went in.
-- Also included from the working tree, not from this round: the image decoder
-  histogram arrays made per call, and failure-only diagnostics in the block
-  file and memory disk cache.
+- `third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc`
+  (785): `PeerConnectionStaticDeps`, which owns the WebRTC signaling and
+  network threads, is now one per renderer. It was a single static shared by
+  all renderers: the threads belonged to the first renderer that used WebRTC
+  and outlived it, which left later users without a `Platform`. This is the
+  root cause of the WebRTC faults; snapshot 782 only stopped the threads at
+  renderer retirement, which with the shared object took them away from other
+  live renderers too.
+- Same file, `peer_connection_dependency_factory.h`, `controller/blink_initializer.cc`
+  (782): stop the renderer's own WebRTC threads when its heap is retired.
+  `ContextDestroyed()` returns, with a log line, when there is no network
+  thread to notify (785).
+- `chrome/browser/global_features.{cc,h}` (782): create `DefaultBrowserManager`
+  on AROS. The startup info bar and the Settings page use it on every desktop
+  platform; without it the host faulted on any run that was not a first run.
+- `third_party/webrtc/system_wrappers/include/metrics.h` (782): look WebRTC
+  histograms up per call instead of caching the pointer in a static.
+- `third_party/blink/renderer/platform/scheduler/main_thread/frame_scheduler_impl.cc`
+  (782): leave task queues alone that the scheduler shutdown has already
+  detached.
+- `third_party/blink/renderer/core/page/page.*` (782): destroy internal pages
+  still registered at heap retirement and make page destruction idempotent.
+  The log shows no such page was ever found, so this change is unproven.
+- `third_party/webrtc/rtc_base/platform_thread.cc`, `thread.cc` (782): threads
+  WebRTC creates itself inherit their creator's process identity. Unproven.
+- `third_party/blink/renderer/platform/peerconnection/video_codec_factory.cc`
+  (782): logged guard for a thread without a `Platform`; it has not fired.
+- Also included from the working tree, not from these rounds: the image
+  decoder histogram arrays made per call, and failure-only diagnostics in the
+  block file and memory disk cache.
 
 Tested on x86-64 in QEMU (2 cores, 8 GiB, software rendering) with engine build
-781: 16 of 17 sites render, among them YouTube playback, Twitch, Reddit,
-Discord, Slack, ChatGPT, WhatsApp Web, Prime Video, Gmail and the WebGL
-aquarium; the remaining site was unreachable from the build host too. One
-fault is open: a renderer shutting down after a page that uses WebRTC faults in
-`webrtc::TaskQueueBase::PostTask`. Netflix playback through the external CDM
-passed on an earlier build of this series and was not repeated on 781. ARM was
-not rebuilt. The companion `aros-web` branch needs commit `e87807c` or later
-for `CEFHost --platform`.
+784: 17 sites in one boot with no fault and no renderer abort. 16 render, among
+them YouTube playback, Twitch, Reddit, Discord, Slack, the claude.ai login
+page, ChatGPT, WhatsApp Web, Prime Video, Gmail and the WebGL aquarium; the
+remaining site was unreachable from the build host too. Four cycles of pages
+using WebRTC followed by navigation, which faulted every time before, pass.
+Open: a scheduler check failure (`page_schedulers_.empty()` in
+`~AgentGroupSchedulerImpl`) was seen twice in an earlier build and not since,
+and is unexplained. Netflix playback through the external CDM passed on an
+earlier build of this series and was not repeated on 784. ARM was not rebuilt.
+The companion `aros-web` branch needs commit `e87807c` or later for
+`CEFHost --platform`.
