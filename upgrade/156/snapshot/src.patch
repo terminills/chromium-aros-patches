@@ -1007,7 +1007,7 @@ index e7ab4f97f730a215afe8e68249b3042d62aec219..6c3a7f685d413b42f9204259330e042b
    PA_CHECK(try_length >= length);
 diff --git a/base/allocator/partition_allocator/src/partition_alloc/page_allocator_internals_aros.h b/base/allocator/partition_allocator/src/partition_alloc/page_allocator_internals_aros.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..61a6e2c34ef39b3f6942691df12d1b1570d83ac9
+index 0000000000000000000000000000000000000000..304a377acabf8752d16c983e4ad9da47925ee5e4
 --- /dev/null
 +++ b/base/allocator/partition_allocator/src/partition_alloc/page_allocator_internals_aros.h
 @@ -0,0 +1,783 @@
@@ -1367,7 +1367,7 @@ index 0000000000000000000000000000000000000000..61a6e2c34ef39b3f6942691df12d1b15
 +//     (CR2=0x28, rip=tlsf_allocabs+0x99, alert 0x80000003). Because the
 +//     fault is raised while the caller holds the MemHeader spinlock, the
 +//     alert path deadlocks against itself and the machine freezes with no
-+//     output (TRIG-1005/1006).
++//     output.
 +//
 +// So the slack now stays with the block: the reservation keeps the memory it
 +// was given, and the record only remembers which window is exposed. This
@@ -17888,14 +17888,14 @@ index 0000000000000000000000000000000000000000..700a16c945ab78d8c5d08afc12aad3ed
 +    main()
 diff --git a/build/config/aros/chrome_args.gn b/build/config/aros/chrome_args.gn
 new file mode 100644
-index 0000000000000000000000000000000000000000..be797656a5cfc6d6ab2c8c4765b748e397028289
+index 0000000000000000000000000000000000000000..a00d7ef8a6e75172598583ed34b1fe8e586ad6b0
 --- /dev/null
 +++ b/build/config/aros/chrome_args.gn
 @@ -0,0 +1,66 @@
 +target_os = "aros"
 +target_cpu = "x64"
-+aros_toolchain_root = "/home/terminills/Documents/GitHub/aros-crosstools"
-+aros_sysroot = "/home/terminills/Documents/GitHub/aros-opal-hosted-clean/bin/linux-x86_64/AROS/Developer"
++aros_toolchain_root = "/path/to/aros-crosstools"
++aros_sysroot = "/path/to/AROS/Developer"
 +is_debug = false
 +symbol_level = 0
 +is_component_build = false
@@ -20190,7 +20190,7 @@ index c7c0cc435ccc15a0100a3f9bd315f3767564b7e6..08a3a693680441159c2fabe676a9649f
    // LayerTreeFrameSink is released.
    base::WeakPtrFactory<ProxyMain> frame_sink_bound_weak_factory_{this};
 diff --git a/chrome/BUILD.gn b/chrome/BUILD.gn
-index d98c86e5dace91937c62c5428084686c666ab0d4..85fa10e7b4f7279aa92e23cbf8be1748e6a2966e 100644
+index d98c86e5dace91937c62c5428084686c666ab0d4..e429d6d60e8d42a003cb4d574e945eb970334cd3 100644
 --- a/chrome/BUILD.gn
 +++ b/chrome/BUILD.gn
 @@ -289,9 +289,18 @@ if (!is_android && !is_mac) {
@@ -20265,7 +20265,7 @@ index d98c86e5dace91937c62c5428084686c666ab0d4..85fa10e7b4f7279aa92e23cbf8be1748
    if (enable_printing) {
      public_deps += [ "//printing" ]
    }
-@@ -2150,3 +2172,24 @@ if (enable_separate_renderer_binary) {
+@@ -2150,3 +2172,16 @@ if (enable_separate_renderer_binary) {
      }
    }
  }
@@ -20279,14 +20279,6 @@ index d98c86e5dace91937c62c5428084686c666ab0d4..85fa10e7b4f7279aa92e23cbf8be1748
 +      "-Wl,--wrap=__posixc_close",
 +      "-Wl,--wrap=__posixc_open",
 +      "-Wl,--wrap=pthread_create",
-+    ]
-+
-+    # Experiment only: the posixc 0.41 descriptor-transfer stubs, until the
-+    # AROS SDK this out directory is built against carries them.
-+    ldflags += [
-+      "/home/terminills/Documents/GitHub/aros-adt-websub-x86_64/bin/pc-x86_64-smp/gen/compiler/crt/posixc/posixc/linklib/posixc___posixc_fd_export_stub.o",
-+      "/home/terminills/Documents/GitHub/aros-adt-websub-x86_64/bin/pc-x86_64-smp/gen/compiler/crt/posixc/posixc/linklib/posixc___posixc_fd_import_stub.o",
-+      "/home/terminills/Documents/GitHub/aros-adt-websub-x86_64/bin/pc-x86_64-smp/gen/compiler/crt/posixc/posixc/linklib/posixc___posixc_fd_release_stub.o",
 +    ]
 +  }
 +}
@@ -63558,6 +63550,114 @@ index e85f9c75e8ed6961ef75c1899e93ce12a9af3521..380ec1a4b3cdd4e1e2fcb7824b6c566b
  }
  
  std::unique_ptr<CrossThreadFetchClientSettingsObjectData>
+diff --git a/third_party/blink/renderer/modules/media/audio/audio_output_ipc_factory.cc b/third_party/blink/renderer/modules/media/audio/audio_output_ipc_factory.cc
+index 500a540039b9d97912b9886724d9d036e06db151..9a6dc3117501ae27c93259165c178bb05f4f67f0 100644
+--- a/third_party/blink/renderer/modules/media/audio/audio_output_ipc_factory.cc
++++ b/third_party/blink/renderer/modules/media/audio/audio_output_ipc_factory.cc
+@@ -6,6 +6,10 @@
+ 
+ #include <utility>
+ 
++#include "build/build_config.h"
++#if BUILDFLAG(IS_AROS)
++#include "base/aros/process_local.h"
++#endif
+ #include "base/check_op.h"
+ #include "base/functional/bind.h"
+ #include "base/task/single_thread_task_runner.h"
+@@ -57,9 +61,18 @@ class AudioOutputIPCFactory::Impl {
+ 
+ // static
+ AudioOutputIPCFactory& AudioOutputIPCFactory::GetInstance() {
++#if BUILDFLAG(IS_AROS)
++  // The factory keeps its renderer's IO task runner.
++  struct OwnerFactory {
++    AudioOutputIPCFactory factory{Platform::Current()->GetIOTaskRunner()};
++  };
++  struct OwnerFactoryTag;
++  return base::aros::ProcessLocalValue<OwnerFactory, OwnerFactoryTag>().factory;
++#else
+   DEFINE_THREAD_SAFE_STATIC_LOCAL(AudioOutputIPCFactory, instance,
+                                   (Platform::Current()->GetIOTaskRunner()));
+   return instance;
++#endif
+ }
+ 
+ AudioOutputIPCFactory::AudioOutputIPCFactory(
+diff --git a/third_party/blink/renderer/modules/mediasource/media_source_registry_impl.cc b/third_party/blink/renderer/modules/mediasource/media_source_registry_impl.cc
+index d20bc41b83a1952d73dcbdc3fd30d641eab448f1..ef7c908819e9ae14cf68b3f3672296e696d87f52 100644
+--- a/third_party/blink/renderer/modules/mediasource/media_source_registry_impl.cc
++++ b/third_party/blink/renderer/modules/mediasource/media_source_registry_impl.cc
+@@ -54,6 +54,9 @@ void MediaSourceRegistryImpl::RegisterUrl(
+ 
+   DVLOG(1) << __func__ << " url=" << url << ", IsMainThread=" << IsMainThread();
+ 
++#if BUILDFLAG(IS_AROS)
++  base::AutoLock lock(aros_lock_);
++#endif
+   media_sources_.Set(url.GetString(), std::move(attachment));
+ }
+ 
+@@ -62,6 +65,18 @@ void MediaSourceRegistryImpl::UnregisterUrl(const KURL& url) {
+   DVLOG(1) << __func__ << " url=" << url << ", IsMainThread=" << IsMainThread();
+   DCHECK(!url.IsEmpty());  // Caller of interface should already enforce this.
+ 
++#if BUILDFLAG(IS_AROS)
++  scoped_refptr<MediaSourceAttachment> attachment;
++  {
++    base::AutoLock lock(aros_lock_);
++    auto iter = media_sources_.find(url.GetString());
++    if (iter == media_sources_.end())
++      return;
++    attachment = iter->value;
++    media_sources_.erase(iter);
++  }
++  attachment->Unregister();
++#else
+   auto iter = media_sources_.find(url.GetString());
+   if (iter == media_sources_.end())
+     return;
+@@ -69,12 +84,16 @@ void MediaSourceRegistryImpl::UnregisterUrl(const KURL& url) {
+   scoped_refptr<MediaSourceAttachment> attachment = iter->value;
+   attachment->Unregister();
+   media_sources_.erase(iter);
++#endif
+ }
+ 
+ scoped_refptr<MediaSourceAttachment> MediaSourceRegistryImpl::LookupMediaSource(
+     const String& url) {
+   DCHECK(IsMainThread());
+   DCHECK(!url.empty());
++#if BUILDFLAG(IS_AROS)
++  base::AutoLock lock(aros_lock_);
++#endif
+   auto iter = media_sources_.find(url);
+   if (iter == media_sources_.end())
+     return nullptr;
+diff --git a/third_party/blink/renderer/modules/mediasource/media_source_registry_impl.h b/third_party/blink/renderer/modules/mediasource/media_source_registry_impl.h
+index 2f85cf195c44a9420ba0c32204c1d01bbe65741f..9c5e19ded614788223fa30b96df25443769a0531 100644
+--- a/third_party/blink/renderer/modules/mediasource/media_source_registry_impl.h
++++ b/third_party/blink/renderer/modules/mediasource/media_source_registry_impl.h
+@@ -6,6 +6,8 @@
+ #define THIRD_PARTY_BLINK_RENDERER_MODULES_MEDIASOURCE_MEDIA_SOURCE_REGISTRY_IMPL_H_
+ 
+ #include "base/memory/scoped_refptr.h"
++#include "base/synchronization/lock.h"
++#include "build/build_config.h"
+ #include "third_party/blink/renderer/core/html/media/media_source_attachment.h"
+ #include "third_party/blink/renderer/core/html/media/media_source_registry.h"
+ #include "third_party/blink/renderer/platform/wtf/hash_map.h"
+@@ -42,6 +44,10 @@ class MediaSourceRegistryImpl final : public MediaSourceRegistry {
+   MediaSourceRegistryImpl();
+ 
+   HashMap<String, scoped_refptr<MediaSourceAttachment>> media_sources_;
++#if BUILDFLAG(IS_AROS)
++  // One registry serves every renderer's main thread in the resident engine.
++  base::Lock aros_lock_;
++#endif
+ };
+ 
+ }  // namespace blink
 diff --git a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc b/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
 index b7b7c5a581dcbac01a9fba39c6a8d9ed82a75d51..7710fe28b601a250b3aaca81e2cbfefd8e5048ae 100644
 --- a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
@@ -65671,6 +65771,74 @@ index bdddc38575e5c6ff14eb8ea5b4eed92314b2040c..962c1f6288b7ad440d25426a0bf95c1b
    if (gpu_factories && gpu_factories->IsGpuVideoEncodeAcceleratorEnabled() &&
        Platform::Current()->IsWebRtcHWEncodingEnabled()) {
      encoder_factory = std::make_unique<RTCVideoEncoderFactory>(
+diff --git a/third_party/blink/renderer/platform/peerconnection/webrtc_decoding_info_handler.cc b/third_party/blink/renderer/platform/peerconnection/webrtc_decoding_info_handler.cc
+index 5fedf0ddf0029343a23479df754a092b180b0d76..46d444e377ef98dfe31e47fe70fc31b6b3503d2d 100644
+--- a/third_party/blink/renderer/platform/peerconnection/webrtc_decoding_info_handler.cc
++++ b/third_party/blink/renderer/platform/peerconnection/webrtc_decoding_info_handler.cc
+@@ -9,6 +9,10 @@
+ #include <utility>
+ #include <vector>
+ 
++#include "build/build_config.h"
++#if BUILDFLAG(IS_AROS)
++#include "base/aros/process_local.h"
++#endif
+ #include "base/check.h"
+ #include "base/functional/bind.h"
+ #include "base/functional/callback_helpers.h"
+@@ -32,8 +36,18 @@
+ 
+ namespace blink {
+ WebrtcDecodingInfoHandler* WebrtcDecodingInfoHandler::Instance() {
++#if BUILDFLAG(IS_AROS)
++  // The handler keeps its renderer's GPU factories.
++  struct OwnerHandler {
++    WebrtcDecodingInfoHandler handler;
++  };
++  struct OwnerHandlerTag;
++  return &base::aros::ProcessLocalValue<OwnerHandler, OwnerHandlerTag>()
++              .handler;
++#else
+   DEFINE_THREAD_SAFE_STATIC_LOCAL(WebrtcDecodingInfoHandler, instance, ());
+   return &instance;
++#endif
+ }
+ 
+ WebrtcDecodingInfoHandler::WebrtcDecodingInfoHandler()
+diff --git a/third_party/blink/renderer/platform/peerconnection/webrtc_encoding_info_handler.cc b/third_party/blink/renderer/platform/peerconnection/webrtc_encoding_info_handler.cc
+index 2dab27e97caf1be7752b665e605443ad2115182b..fb7cb7ca1351932a758cfa2a8cf8a78f8392aafb 100644
+--- a/third_party/blink/renderer/platform/peerconnection/webrtc_encoding_info_handler.cc
++++ b/third_party/blink/renderer/platform/peerconnection/webrtc_encoding_info_handler.cc
+@@ -10,6 +10,10 @@
+ #include <utility>
+ #include <vector>
+ 
++#include "build/build_config.h"
++#if BUILDFLAG(IS_AROS)
++#include "base/aros/process_local.h"
++#endif
+ #include "base/check.h"
+ #include "base/functional/bind.h"
+ #include "base/functional/callback_helpers.h"
+@@ -34,8 +38,18 @@
+ namespace blink {
+ 
+ WebrtcEncodingInfoHandler* WebrtcEncodingInfoHandler::Instance() {
++#if BUILDFLAG(IS_AROS)
++  // The handler keeps its renderer's GPU factories.
++  struct OwnerHandler {
++    WebrtcEncodingInfoHandler handler;
++  };
++  struct OwnerHandlerTag;
++  return &base::aros::ProcessLocalValue<OwnerHandler, OwnerHandlerTag>()
++              .handler;
++#else
+   DEFINE_THREAD_SAFE_STATIC_LOCAL(WebrtcEncodingInfoHandler, instance, ());
+   return &instance;
++#endif
+ }
+ 
+ WebrtcEncodingInfoHandler::WebrtcEncodingInfoHandler()
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.override.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.override.json5
 index 43cfe5a54118d60898fb4f6bfbcae7ec3a96c53d..2d80c0463e2774ce5a1189348814289e5a837d16 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.override.json5
@@ -65950,6 +66118,41 @@ index dc7300635f0e8cbcf836e3340eab5249ea00f11e..be1ca6af35956f745cd9d260eb26b1c0
  
  }  // namespace
  
+diff --git a/third_party/blink/renderer/platform/text/hyphenation/hyphenation_minikin.cc b/third_party/blink/renderer/platform/text/hyphenation/hyphenation_minikin.cc
+index e0d490513d0f9f9f702ff002e8588c29e3416a7a..a45b69e6cf8f0d788f981df68a3089cbf8a72ade 100644
+--- a/third_party/blink/renderer/platform/text/hyphenation/hyphenation_minikin.cc
++++ b/third_party/blink/renderer/platform/text/hyphenation/hyphenation_minikin.cc
+@@ -7,6 +7,10 @@
+ #include <algorithm>
+ #include <utility>
+ 
++#include "build/build_config.h"
++#if BUILDFLAG(IS_AROS)
++#include "base/aros/process_local.h"
++#endif
+ #include "base/compiler_specific.h"
+ #include "base/files/file.h"
+ #include "base/files/memory_mapped_file.h"
+@@ -55,9 +59,19 @@ static mojo::Remote<mojom::blink::Hyphenation> ConnectToRemoteService() {
+ }
+ 
+ static mojom::blink::Hyphenation* GetService() {
++#if BUILDFLAG(IS_AROS)
++  // The remote is bound to its renderer's broker and main thread.
++  struct OwnerService {
++    mojo::Remote<mojom::blink::Hyphenation> service{ConnectToRemoteService()};
++  };
++  struct OwnerServiceTag;
++  return base::aros::ProcessLocalValue<OwnerService, OwnerServiceTag>()
++      .service.get();
++#else
+   DEFINE_STATIC_LOCAL(mojo::Remote<mojom::blink::Hyphenation>, service,
+                       (ConnectToRemoteService()));
+   return service.get();
++#endif
+ }
+ 
+ bool HyphenationMinikin::OpenDictionary(const AtomicString& locale) {
 diff --git a/third_party/blink/renderer/platform/weborigin/kurl.cc b/third_party/blink/renderer/platform/weborigin/kurl.cc
 index ba55faf452c2620a5c86ab4b3b09b14ff981e881..9fd5a6173d59f8526f6549b064295fc34eeb175f 100644
 --- a/third_party/blink/renderer/platform/weborigin/kurl.cc

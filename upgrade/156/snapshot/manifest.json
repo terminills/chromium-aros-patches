@@ -1,17 +1,17 @@
 {
   "status": "in-progress, not release-ready",
   "chromium_version": "156.0.8078.96",
-  "recorded_utc": "2026-11-29T10:01:49.542853+00:00",
-  "validation": "Source785, the tree of engine build 784. x64 archive and native link pass. Native x64 QEMU run (2 cores, 8 GiB, software rendering): 17 sites in one boot with no fault and no renderer abort, 16 rendering (YouTube playback, Twitch, Reddit, Discord, Slack, claude.ai login, ChatGPT, WhatsApp Web, Prime Video, Gmail, Netflix landing, WebGL aquarium), one unreachable from the build host as well; and four cycles of WebRTC pages followed by navigation with no fault. Netflix playback with the external CDM passed on build 770 of this series, not re-run on 784. ARM not rebuilt for this snapshot. Not an RC.",
+  "recorded_utc": "2026-11-29T14:35:38.985809+00:00",
+  "validation": "Source787, the tree of engine build 786. x64 archive and native link pass. Native x64 QEMU run (2 cores, 8 GiB, software rendering): 17 sites in one boot with no fault and no renderer abort; 15 render (YouTube playback, Twitch, Reddit, Discord, Slack, claude.ai login, WhatsApp Web, Prime Video, Gmail, Netflix landing, WebGL aquarium), one address was mistyped by the test harness and one site is unreachable from the build host as well. The five per-renderer singleton changes in this snapshot are by source inspection: no failure was tied to them and the run shows only that nothing regressed. Protected playback with the external CDM: Prime Video played signed in on build 784 (one stream); Netflix playback passed on build 770 and was not re-run; two protected streams at once on 2 cores did not keep up. ARM not rebuilt for this snapshot. Not an RC.",
   "repositories": [
     {
       "path": "src",
       "base": "2ad9b7f5a86846e0b264090723a6a78964bb84c4",
       "upstream_url": "https://github.com/chromium/chromium.git",
       "patch": "src.patch",
-      "sha256": "3ed59e2dae2d3d698ac334407a9b14d23679340e3a43e41237646929f0ebe128",
-      "applied_tree": "2b8bf60b41b9eb820970f3a03d02dc8e9bcde840",
-      "bytes": 3202292
+      "sha256": "f4fb215e449ab7c5b42ba8ca9fa82fd10928249ba268e69db1410337d185a61b",
+      "applied_tree": "82fdce00406020f810cd0a4ff64778808f7b304e",
+      "bytes": 3210030
     },
     {
       "path": "net/third_party/quiche/src",

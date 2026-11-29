@@ -1,6 +1,6 @@
 # Chromium 156 AROS migration snapshot
 
-Snapshot **785** targets Chromium **156.0.8078.96 / CEF 8078**. It is in progress,
+Snapshot **787** targets Chromium **156.0.8078.96 / CEF 8078**. It is in progress,
 not an RC. The repository root queues retain Chromium 124.
 
 The manifest contains patches for 22 modified repositories, including Chromium,
@@ -21,6 +21,36 @@ for tested build identities and unresolved DRM/session failures.
 
 Only matched companion modules should be loaded. QEMU tests do not establish
 physical-device qualification or commercial streaming-service compatibility.
+
+## Changes in snapshot 787
+
+Five more singletons that were one object for every renderer of the resident
+engine. These were found by reading the code after the WebRTC fault, not from a
+failure: no fault was tied to any of them, and the site run below shows only
+that nothing regressed.
+
+- `AudioOutputIPCFactory` kept the IO task runner of the first renderer; it is
+  now per renderer.
+- The hyphenation service remote was bound to the first renderer's broker; it
+  is now per renderer.
+- `WebrtcDecodingInfoHandler` and `WebrtcEncodingInfoHandler` kept the first
+  renderer's GPU factories; they are now per renderer.
+- `MediaSourceRegistryImpl` stays one registry, used by every renderer's main
+  thread; its map is now guarded by a lock.
+
+Still shared and left as they are: the timezone listener (only the newest
+renderer hears a timezone change), the preload scanner thread and the
+experimental RtcTransport network thread.
+
+Also removed: build-machine paths in `build/config/aros/chrome_args.gn` (now
+placeholders) and in an experimental link configuration in `chrome/BUILD.gn`.
+
+Validation of 787 (engine build 786, x86-64, QEMU, 2 cores, 8 GiB, software
+rendering): 17 sites in one boot with no fault and no renderer abort. 15 render;
+one address was mistyped by the test harness and one site is down. Prime Video
+played signed in with the external CDM on build 784. Two protected streams at
+once did not keep up on 2 cores. Netflix playback was not re-run. ARM was not
+rebuilt.
 
 ## Changes in snapshots 782 and 785
 
