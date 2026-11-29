@@ -23909,19 +23909,21 @@ index 0000000000000000000000000000000000000000..d5c4a895d86139e4a25c249a09fdb18a
 +  return false;
 +}
 diff --git a/chrome/browser/global_features.cc b/chrome/browser/global_features.cc
-index 4835b332bd4e9981c43657f1f02796d1107e9573..0b86161e8fe701cee77ba732a74004e1e6873930 100644
+index 4835b332bd4e9981c43657f1f02796d1107e9573..74cf9db44a076cbf63cf9f4c9f634a4d1d2f45df 100644
 --- a/chrome/browser/global_features.cc
 +++ b/chrome/browser/global_features.cc
-@@ -46,12 +46,16 @@
+@@ -46,12 +46,17 @@
  #include "chrome/browser/ui/tabs/tab_drag_api/desktop_tab_drag_impl/tab_drag_session_desktop_injector.h"
  #endif
  
+-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 +#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
 +    BUILDFLAG(IS_AROS)
 +#include "chrome/browser/ui/webui/whats_new/whats_new_registrar.h"
 +#endif
 +
- #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
++    BUILDFLAG(IS_AROS)
  // This causes a gn error on Android builds, because gn does not understand
  // buildflags, so we include it only on platforms where it is used.
  #include "chrome/browser/default_browser/default_browser_manager.h"
@@ -23930,7 +23932,7 @@ index 4835b332bd4e9981c43657f1f02796d1107e9573..0b86161e8fe701cee77ba732a74004e1
  #include "components/user_education/common/user_education_features.h"  // nogncheck
  #endif
  
-@@ -219,11 +223,14 @@ void GlobalFeatures::PostBrowserProcessInitCore() {
+@@ -219,11 +224,15 @@ void GlobalFeatures::PostBrowserProcessInitCore() {
    }
  #endif
    system_permissions_platform_handle_ = CreateSystemPermissionsPlatformHandle();
@@ -23942,11 +23944,12 @@ index 4835b332bd4e9981c43657f1f02796d1107e9573..0b86161e8fe701cee77ba732a74004e1
    whats_new_registry_ = CreateWhatsNewRegistry();
 +#endif
  
-+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
++    BUILDFLAG(IS_AROS)
    default_browser_manager_ =
        GetUserDataFactory()
            .CreateInstance<default_browser::DefaultBrowserManager>(
-@@ -345,7 +352,8 @@ GlobalFeatures::CreateSystemPermissionsPlatformHandle() {
+@@ -345,7 +354,8 @@ GlobalFeatures::CreateSystemPermissionsPlatformHandle() {
    return system_permission_settings::PlatformHandle::Create();
  }
  
@@ -23957,7 +23960,7 @@ index 4835b332bd4e9981c43657f1f02796d1107e9573..0b86161e8fe701cee77ba732a74004e1
  GlobalFeatures::CreateWhatsNewRegistry() {
    return whats_new::CreateWhatsNewRegistry();
 diff --git a/chrome/browser/global_features.h b/chrome/browser/global_features.h
-index 54372d6a8c317c8c38c154c64bd85f5306213d36..efb5690dbb4dda0ddea3813259c4958abc90446f 100644
+index 54372d6a8c317c8c38c154c64bd85f5306213d36..886b4ddcdca256a5a9f5ae1c53e58a80f52c138d 100644
 --- a/chrome/browser/global_features.h
 +++ b/chrome/browser/global_features.h
 @@ -26,7 +26,8 @@ class GlobalBrowserCollection;
@@ -23990,7 +23993,7 @@ index 54372d6a8c317c8c38c154c64bd85f5306213d36..efb5690dbb4dda0ddea3813259c4958a
    virtual std::unique_ptr<whats_new::WhatsNewRegistry> CreateWhatsNewRegistry();
  #endif
    virtual std::unique_ptr<GlobalBrowserCollection>
-@@ -294,9 +297,12 @@ class GlobalFeatures {
+@@ -294,9 +297,13 @@ class GlobalFeatures {
  
    std::unique_ptr<system_permission_settings::PlatformHandle>
        system_permissions_platform_handle_;
@@ -24000,7 +24003,8 @@ index 54372d6a8c317c8c38c154c64bd85f5306213d36..efb5690dbb4dda0ddea3813259c4958a
    std::unique_ptr<whats_new::WhatsNewRegistry> whats_new_registry_;
 +#endif
  
-+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
++    BUILDFLAG(IS_AROS)
    std::unique_ptr<default_browser::DefaultBrowserManager>
        default_browser_manager_;
  #endif
@@ -56095,6 +56099,197 @@ index 0000000000000000000000000000000000000000..937cbf12bb24829680671d449bf744da
 +}
 +
 +}  // namespace disk_cache
+diff --git a/net/disk_cache/blockfile/sparse_control.cc b/net/disk_cache/blockfile/sparse_control.cc
+index ac7257c665a010921429ca086e68d8e68461e1f4..feac086c7b0ed218b6884b10228174daa85f9c62 100644
+--- a/net/disk_cache/blockfile/sparse_control.cc
++++ b/net/disk_cache/blockfile/sparse_control.cc
+@@ -29,10 +29,20 @@
+ #include "net/log/net_log_event_type.h"
+ #include "net/log/net_log_with_source.h"
+ 
++#include "build/build_config.h"
++
+ using base::Time;
+ 
+ namespace {
+ 
++// Failure-only metadata; never emit cache keys, URLs or media bytes.
++net::Error ArosUnsupportedSparseOperation(int line) {
++#if BUILDFLAG(IS_AROS)
++  LOG(ERROR) << "[AROS:Cache] backend=blockfile unsupported_sparse_line=" << line;
++#endif
++  return net::ERR_CACHE_OPERATION_NOT_SUPPORTED;
++}
++
+ // Stream of the sparse data index.
+ const int kSparseIndex = 2;
+ 
+@@ -220,7 +230,7 @@ int SparseControl::Init() {
+ 
+   // We should not have sparse data for the exposed entry.
+   if (entry_->GetDataSize(kSparseData))
+-    return net::ERR_CACHE_OPERATION_NOT_SUPPORTED;
++    return ArosUnsupportedSparseOperation(__LINE__);
+ 
+   // Now see if there is something where we store our data.
+   int rv = net::OK;
+@@ -254,7 +264,7 @@ int SparseControl::StartIO(SparseOperation op,
+   DCHECK(init_);
+   // We don't support simultaneous IO for sparse data.
+   if (operation_ != kNoOperation)
+-    return net::ERR_CACHE_OPERATION_NOT_SUPPORTED;
++    return ArosUnsupportedSparseOperation(__LINE__);
+ 
+   if (offset < 0 || buf_len < 0)
+     return net::ERR_INVALID_ARGUMENT;
+@@ -276,14 +286,14 @@ int SparseControl::StartIO(SparseOperation op,
+     if (op == kGetRangeOperation)
+       return 0;
+     else
+-      return net::ERR_CACHE_OPERATION_NOT_SUPPORTED;
++      return ArosUnsupportedSparseOperation(__LINE__);
+   }
+ 
+   if (end_offset > kMaxEndOffset) {
+     // Interval is partially what the backend can handle. Fail writes, clip
+     // reads.
+     if (op == kWriteOperation)
+-      return net::ERR_CACHE_OPERATION_NOT_SUPPORTED;
++      return ArosUnsupportedSparseOperation(__LINE__);
+     else
+       end_offset = kMaxEndOffset;
+   }
+@@ -330,8 +340,16 @@ int SparseControl::StartIO(SparseOperation op,
+ RangeResult SparseControl::GetAvailableRange(int64_t offset, int len) {
+   DCHECK(init_);
+   // We don't support simultaneous IO for sparse data.
+-  if (operation_ != kNoOperation)
+-    return RangeResult(net::ERR_CACHE_OPERATION_NOT_SUPPORTED);
++  if (operation_ != kNoOperation) {
++#if BUILDFLAG(IS_AROS)
++    LOG(ERROR) << "[AROS:Cache] sparse_overlap active=" << operation_
++               << " pending=" << pending_ << " finished=" << finished_
++               << " abort=" << abort_ << " result=" << result_
++               << " active_offset=" << offset_ << " remaining=" << buf_len_
++               << " query_offset=" << offset << " query_length=" << len;
++#endif
++    return RangeResult(ArosUnsupportedSparseOperation(__LINE__));
++  }
+ 
+   range_found_ = false;
+   int result = StartIO(kGetRangeOperation, offset, nullptr, len,
+@@ -406,7 +424,7 @@ void SparseControl::DeleteChildren(EntryImpl* entry) {
+ // initialize our control info.
+ int SparseControl::CreateSparseEntry() {
+   if (CHILD_ENTRY & entry_->GetEntryFlags())
+-    return net::ERR_CACHE_OPERATION_NOT_SUPPORTED;
++    return ArosUnsupportedSparseOperation(__LINE__);
+ 
+   sparse_header_ = SparseHeader();
+   sparse_header_.signature = Time::Now().ToInternalValue();
+@@ -422,7 +440,7 @@ int SparseControl::CreateSparseEntry() {
+                              CompletionOnceCallback(), false);
+   if (rv != sizeof(sparse_header_)) {
+     DLOG(ERROR) << "Unable to save sparse_header_";
+-    return net::ERR_CACHE_OPERATION_NOT_SUPPORTED;
++    return ArosUnsupportedSparseOperation(__LINE__);
+   }
+ 
+   entry_->SetEntryFlags(PARENT_ENTRY);
+@@ -432,18 +450,18 @@ int SparseControl::CreateSparseEntry() {
+ // We are opening an entry from disk. Make sure that our control data is there.
+ int SparseControl::OpenSparseEntry(int data_len) {
+   if (data_len < static_cast<int>(sizeof(SparseData)))
+-    return net::ERR_CACHE_OPERATION_NOT_SUPPORTED;
++    return ArosUnsupportedSparseOperation(__LINE__);
+ 
+   if (entry_->GetDataSize(kSparseData))
+-    return net::ERR_CACHE_OPERATION_NOT_SUPPORTED;
++    return ArosUnsupportedSparseOperation(__LINE__);
+ 
+   if (!(PARENT_ENTRY & entry_->GetEntryFlags()))
+-    return net::ERR_CACHE_OPERATION_NOT_SUPPORTED;
++    return ArosUnsupportedSparseOperation(__LINE__);
+ 
+   // Don't go over board with the bitmap.
+   int map_len = data_len - sizeof(sparse_header_);
+   if (map_len > kMaxMapSize || map_len % 4)
+-    return net::ERR_CACHE_OPERATION_NOT_SUPPORTED;
++    return ArosUnsupportedSparseOperation(__LINE__);
+ 
+   scoped_refptr<net::IOBuffer> buf = base::MakeRefCounted<net::WrappedIOBuffer>(
+       base::as_chars(base::span_from_ref(sparse_header_)));
+@@ -459,7 +477,7 @@ int SparseControl::OpenSparseEntry(int data_len) {
+   if (sparse_header_.magic != kIndexMagic ||
+       sparse_header_.parent_key_len !=
+           static_cast<int>(entry_->GetKey().size()))
+-    return net::ERR_CACHE_OPERATION_NOT_SUPPORTED;
++    return ArosUnsupportedSparseOperation(__LINE__);
+ 
+   // Read the actual bitmap.
+   buf = base::MakeRefCounted<net::IOBufferWithSize>(map_len);
+diff --git a/net/disk_cache/memory/mem_entry_impl.cc b/net/disk_cache/memory/mem_entry_impl.cc
+index 9e520f988147acc29285d21821efb7648de5dabf..4a626c9f7ef89b13319f626d0b7c2a367ad9556e 100644
+--- a/net/disk_cache/memory/mem_entry_impl.cc
++++ b/net/disk_cache/memory/mem_entry_impl.cc
+@@ -9,6 +9,7 @@
+ #include <utility>
+ 
+ #include "base/check_op.h"
++#include "base/logging.h"
+ #include "base/format_macros.h"
+ #include "base/functional/bind.h"
+ #include "base/numerics/safe_math.h"
+@@ -23,12 +24,22 @@
+ #include "net/log/net_log_event_type.h"
+ #include "net/log/net_log_source_type.h"
+ 
++#include "build/build_config.h"
++
+ using base::Time;
+ 
+ namespace disk_cache {
+ 
+ namespace {
+ 
++// Failure-only metadata; never emit cache keys, URLs or media bytes.
++net::Error ArosUnsupportedSparseOperation(int line) {
++#if BUILDFLAG(IS_AROS)
++  LOG(ERROR) << "[AROS:Cache] backend=memory unsupported_sparse_line=" << line;
++#endif
++  return net::ERR_CACHE_OPERATION_NOT_SUPPORTED;
++}
++
+ constexpr int kSparseData = 1;
+ 
+ // Maximum size of a child of sparse entry is 2 to the power of this number.
+@@ -504,7 +515,7 @@ int MemEntryImpl::InternalReadSparseData(uint64_t offset,
+   DCHECK_EQ(EntryType::kParent, type());
+ 
+   if (!InitSparseInfo())
+-    return net::ERR_CACHE_OPERATION_NOT_SUPPORTED;
++    return ArosUnsupportedSparseOperation(__LINE__);
+ 
+   // We will keep using this buffer and adjust the offset in this buffer.
+   scoped_refptr<net::DrainableIOBuffer> io_buf =
+@@ -559,7 +570,7 @@ int MemEntryImpl::InternalWriteSparseData(uint64_t offset,
+   DCHECK_EQ(EntryType::kParent, type());
+ 
+   if (!InitSparseInfo())
+-    return net::ERR_CACHE_OPERATION_NOT_SUPPORTED;
++    return ArosUnsupportedSparseOperation(__LINE__);
+ 
+   // We can't generally do this without the backend since we need it to create
+   // child entries.
+@@ -625,7 +636,7 @@ RangeResult MemEntryImpl::InternalGetAvailableRange(uint64_t offset,
+   DCHECK_EQ(EntryType::kParent, type());
+ 
+   if (!InitSparseInfo())
+-    return RangeResult(net::ERR_CACHE_OPERATION_NOT_SUPPORTED);
++    return RangeResult(ArosUnsupportedSparseOperation(__LINE__));
+ 
+   net::Interval<uint64_t> requested(offset, offset + len);
+ 
 diff --git a/net/dns/BUILD.gn b/net/dns/BUILD.gn
 index 5f416202e142225d8a4361ac47cb2288ee4c537f..793e473267fc8e9f7199fecc5da90f835993f95e 100644
 --- a/net/dns/BUILD.gn
@@ -60654,7 +60849,7 @@ index 0a8db62080e2e8a182467c60d1174bb40c198ec5..7c3cc3818f7b34a810247dd7a7a20185
      sources += [
        "memory_usage_monitor_posix.cc",
 diff --git a/third_party/blink/renderer/controller/blink_initializer.cc b/third_party/blink/renderer/controller/blink_initializer.cc
-index cfced2ae753c8f78b0c3ae1bf9b1b8a65999f894..4dde9e56464821dcd9f73b549477125272ea107e 100644
+index cfced2ae753c8f78b0c3ae1bf9b1b8a65999f894..68421e053809cc09b9f1e303104bb27e235e9d3c 100644
 --- a/third_party/blink/renderer/controller/blink_initializer.cc
 +++ b/third_party/blink/renderer/controller/blink_initializer.cc
 @@ -35,6 +35,18 @@
@@ -60676,7 +60871,17 @@ index cfced2ae753c8f78b0c3ae1bf9b1b8a65999f894..4dde9e56464821dcd9f73b5494771252
  #include "base/task/single_thread_task_runner.h"
  #include "build/build_config.h"
  #include "mojo/public/cpp/bindings/binder_map.h"
-@@ -155,9 +167,16 @@ void InitializeCommon(Platform* platform, mojo::BinderMap* binders) {
+@@ -62,6 +74,9 @@
+ #include "third_party/blink/renderer/core/frame/local_frame.h"
+ #include "third_party/blink/renderer/core/loader/loader_factory_for_frame.h"
+ #include "third_party/blink/renderer/modules/ml/webnn/webnn_introspection_impl.h"
++#if BUILDFLAG(IS_AROS)
++#include "third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.h"
++#endif
+ #include "third_party/blink/renderer/platform/bindings/v8_per_isolate_data.h"
+ #include "third_party/blink/renderer/platform/disk_data_allocator.h"
+ #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
+@@ -155,9 +170,16 @@ void InitializeCommon(Platform* platform, mojo::BinderMap* binders) {
  
    GetBlinkInitializer().RegisterInterfaces(*binders);
  
@@ -60693,7 +60898,7 @@ index cfced2ae753c8f78b0c3ae1bf9b1b8a65999f894..4dde9e56464821dcd9f73b5494771252
  
    GetBlinkInitializer().RegisterMemoryWatchers(platform);
  
-@@ -215,6 +234,72 @@ v8::Isolate* CreateMainThreadIsolate() {
+@@ -215,6 +237,79 @@ v8::Isolate* CreateMainThreadIsolate() {
    return V8Initializer::InitializeMainThread();
  }
  
@@ -60728,8 +60933,10 @@ index cfced2ae753c8f78b0c3ae1bf9b1b8a65999f894..4dde9e56464821dcd9f73b5494771252
 +bool RetireMainThreadIsolateForAros() {
 +  CHECK(IsMainThread());
 +  v8::Isolate* isolate = v8::Isolate::TryGetCurrent();
-+  if (!isolate)
++  if (!isolate) {
++    StopPeerConnectionThreadsForAros();
 +    return true;
++  }
 +  // Do not retire an isolate while a live page can still execute JS.
 +  if (!Page::OrdinaryPages().empty()) {
 +    LOG(WARNING) << "[Chromium:AROS:IsolateRetire] deferred pages="
@@ -60748,6 +60955,8 @@ index cfced2ae753c8f78b0c3ae1bf9b1b8a65999f894..4dde9e56464821dcd9f73b5494771252
 +                 << WorkerThread::WorkerThreadCount();
 +    return false;
 +  }
++  LOG(INFO) << "[Chromium:AROS:IsolateRetire] internal pages destroyed="
++            << Page::DestroyRemainingPagesForAros();
 +  v8::HeapStatistics stats;
 +  isolate->GetHeapStatistics(&stats);
 +  LOG(INFO) << "[Chromium:AROS:IsolateRetire] begin heap="
@@ -60758,6 +60967,9 @@ index cfced2ae753c8f78b0c3ae1bf9b1b8a65999f894..4dde9e56464821dcd9f73b5494771252
 +  V8PerIsolateData::WillBeDestroyed(isolate);
 +  V8PerIsolateData::Destroy(isolate);
 +  ThreadState::DetachCurrentThread();
++  // Every peer connection object has been finalized by now, the factory proxy
++  // included, which destroys itself on the signaling thread.
++  StopPeerConnectionThreadsForAros();
 +  LOG(INFO) << "[Chromium:AROS:IsolateRetire] complete";
 +  return true;
 +}
@@ -62456,10 +62668,19 @@ index 2a4949728745ed2e5e926676097d3c41f0c49ef3..c4d1db95c7276089409d2fbf40aed0df
  
  bool OffscreenCanvas::OriginClean() const {
 diff --git a/third_party/blink/renderer/core/page/page.cc b/third_party/blink/renderer/core/page/page.cc
-index dce0c22ee0020ee0b1873d148912bdf8ef84f549..dc4bb1804311892f957ff221bf86d734419502b4 100644
+index dce0c22ee0020ee0b1873d148912bdf8ef84f549..be41e534a7af5d00e6dc0c7b27dc344937cf5794 100644
 --- a/third_party/blink/renderer/core/page/page.cc
 +++ b/third_party/blink/renderer/core/page/page.cc
-@@ -107,6 +107,10 @@
+@@ -21,6 +21,8 @@
+ 
+ #include "third_party/blink/renderer/core/page/page.h"
+ 
++#include "third_party/blink/renderer/core/dom/events/event_dispatch_forbidden_scope.h"
++
+ #include "base/check.h"
+ #include "base/compiler_specific.h"
+ #include "base/feature_list.h"
+@@ -107,6 +109,10 @@
  #include "ui/color/color_provider_utils.h"
  #include "ui/gfx/geometry/insets_conversions.h"
  
@@ -62470,7 +62691,7 @@ index dce0c22ee0020ee0b1873d148912bdf8ef84f549..dc4bb1804311892f957ff221bf86d734
  namespace blink {
  
  namespace {
-@@ -174,15 +178,31 @@ void ResetPluginCache() {
+@@ -174,15 +180,31 @@ void ResetPluginCache() {
  // not observable from scripts.
  static Page::PageSet& AllPages() {
    using PageSetHolder = DisallowNewWrapper<Page::PageSet>;
@@ -62502,6 +62723,66 @@ index dce0c22ee0020ee0b1873d148912bdf8ef84f549..dc4bb1804311892f957ff221bf86d734
    return pages->Value();
  }
  
+@@ -1353,7 +1375,24 @@ void Page::WillStopCompositing() {
+   animator_->SetSuppressFrameRequestsWorkaroundFor704763Only(false);
+ }
+ 
++#if BUILDFLAG(IS_AROS)
++wtf_size_t Page::DestroyRemainingPagesForAros() {
++  HeapVector<Member<Page>> pages;
++  for (Page* page : AllPages())
++    pages.push_back(page);
++  EventDispatchForbiddenScope::AllowUserAgentEvents allow_events;
++  for (Page* page : pages)
++    page->WillBeDestroyed();
++  return pages.size();
++}
++#endif
++
+ void Page::WillBeDestroyed() {
++#if BUILDFLAG(IS_AROS)
++  if (destroyed_for_aros_)
++    return;
++  destroyed_for_aros_ = true;
++#endif
+   Frame* main_frame = main_frame_;
+ 
+   // TODO(https://crbug.com/838348): Sadly, there are situations where Blink may
+diff --git a/third_party/blink/renderer/core/page/page.h b/third_party/blink/renderer/core/page/page.h
+index f08c4c0d7364f3e668dbbaef60a06ef0c8780715..20863dd92eebc585634343f9a1b005581a890a7b 100644
+--- a/third_party/blink/renderer/core/page/page.h
++++ b/third_party/blink/renderer/core/page/page.h
+@@ -26,6 +26,7 @@
+ #include <memory>
+ #include <optional>
+ 
++#include "build/build_config.h"
+ #include "base/check_op.h"
+ #include "base/dcheck_is_on.h"
+ #include "base/types/pass_key.h"
+@@ -156,6 +157,12 @@ class CORE_EXPORT Page final : public GarbageCollected<Page>,
+   // (SVGImages, inspector overlays, page popups etc.)
+   static PageSet& OrdinaryPages();
+   static void InsertOrdinaryPageForTesting(Page*);
++#if BUILDFLAG(IS_AROS)
++  // A native renderer returns into the resident engine and retires its heap.
++  // Internal pages (SVG images, popups) still alive then are destroyed first,
++  // so page and agent group schedulers are not finalized in arbitrary order.
++  static wtf_size_t DestroyRemainingPagesForAros();
++#endif
+ 
+   // Returns pages related to the current browsing context (excluding the
+   // current page).  See also
+@@ -546,6 +553,9 @@ class CORE_EXPORT Page final : public GarbageCollected<Page>,
+   }
+ 
+  private:
++#if BUILDFLAG(IS_AROS)
++  bool destroyed_for_aros_ = false;
++#endif
+   friend class TextFragmentAnchorTestBase;
+   friend class TextFragmentAnchorTest;
+   friend class TextFragmentAnchorMetricsTest;
 diff --git a/third_party/blink/renderer/core/page/scrolling/sync_scroll_attempt_heuristic.cc b/third_party/blink/renderer/core/page/scrolling/sync_scroll_attempt_heuristic.cc
 index 1cd9066b5984209f5aafb426527344f2b9024834..e7492a212ff2c11acf1f499074e174eb3668974c 100644
 --- a/third_party/blink/renderer/core/page/scrolling/sync_scroll_attempt_heuristic.cc
@@ -63272,6 +63553,78 @@ index e85f9c75e8ed6961ef75c1899e93ce12a9af3521..380ec1a4b3cdd4e1e2fcb7824b6c566b
  }
  
  std::unique_ptr<CrossThreadFetchClientSettingsObjectData>
+diff --git a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc b/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
+index b7b7c5a581dcbac01a9fba39c6a8d9ed82a75d51..f8fd238c0f7953a81053cf985d6569f1c339c5a3 100644
+--- a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
++++ b/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.cc
+@@ -435,6 +435,29 @@ class PeerConnectionStaticDeps {
+     }
+   }
+ 
++#if BUILDFLAG(IS_AROS)
++  void StopThreadsForAros() {
++    if (chrome_network_thread_.IsRunning()) {
++      if (decode_metronome_source_) {
++        chrome_network_thread_.task_runner()->DeleteSoon(
++            FROM_HERE, std::move(decode_metronome_source_));
++      }
++      if (encode_metronome_source_) {
++        chrome_network_thread_.task_runner()->DeleteSoon(
++            FROM_HERE, std::move(encode_metronome_source_));
++      }
++    }
++    const bool signaling = chrome_signaling_thread_.IsRunning();
++    const bool network = chrome_network_thread_.IsRunning();
++    signaling_thread_ = nullptr;
++    network_thread_ = nullptr;
++    chrome_signaling_thread_.Stop();
++    chrome_network_thread_.Stop();
++    LOG(INFO) << "[Chromium:AROS:WebRTC] renderer threads stopped signaling="
++              << signaling << " network=" << network;
++  }
++#endif
++
+   std::unique_ptr<webrtc::Metronome> CreateDecodeMetronome() {
+     CHECK(decode_metronome_source_);
+     return decode_metronome_source_->CreateWebRtcMetronome();
+@@ -694,6 +717,12 @@ void WaitForEncoderSupportReady(
+ 
+ }  // namespace
+ 
++#if BUILDFLAG(IS_AROS)
++void StopPeerConnectionThreadsForAros() {
++  StaticDeps().StopThreadsForAros();
++}
++#endif
++
+ // static
+ const char PeerConnectionDependencyFactory::kSupplementName[] =
+     "PeerConnectionDependencyFactory";
+diff --git a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.h b/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.h
+index 3454302eb7534f37f2323946296b764d826dd1ee..0f12ddd9b6af684ac5f31cb872fd73f13763f96b 100644
+--- a/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.h
++++ b/third_party/blink/renderer/modules/peerconnection/peer_connection_dependency_factory.h
+@@ -8,6 +8,7 @@
+ #include <memory>
+ #include <optional>
+ 
++#include "build/build_config.h"
+ #include "base/functional/callback_forward.h"
+ #include "base/memory/raw_ptr.h"
+ #include "base/memory/scoped_refptr.h"
+@@ -256,6 +257,12 @@ class MODULES_EXPORT PeerConnectionDependencyFactory
+   THREAD_CHECKER(thread_checker_);
+ };
+ 
++#if BUILDFLAG(IS_AROS)
++// A native renderer returns into the resident engine; its WebRTC threads must
++// not outlive it.
++MODULES_EXPORT void StopPeerConnectionThreadsForAros();
++#endif
++
+ }  // namespace blink
+ 
+ #endif  // THIRD_PARTY_BLINK_RENDERER_MODULES_PEERCONNECTION_PEER_CONNECTION_DEPENDENCY_FACTORY_H_
 diff --git a/third_party/blink/renderer/modules/service_worker/service_worker_global_scope.cc b/third_party/blink/renderer/modules/service_worker/service_worker_global_scope.cc
 index b517e1c27d2076b8286bf5af2ae9e9ab940979bd..d7a8d2d4dcd88bd2c249a8b8c0b5abf7ed5069a1 100644
 --- a/third_party/blink/renderer/modules/service_worker/service_worker_global_scope.cc
@@ -64881,6 +65234,38 @@ index ed037d2b73cffe58f6544d5909d64c404392b8a6..011f3d7a3e84d19b7d9deac91cbaab94
  }
  
  source_set("unit_tests") {
+diff --git a/third_party/blink/renderer/platform/image-decoders/image_decoder.h b/third_party/blink/renderer/platform/image-decoders/image_decoder.h
+index 525bd10f3f699fe1827f6ac993116d56a2a1f173..9d8af18b27fa9f1907af1458d46a66cec8909bd5 100644
+--- a/third_party/blink/renderer/platform/image-decoders/image_decoder.h
++++ b/third_party/blink/renderer/platform/image-decoders/image_decoder.h
+@@ -650,7 +650,13 @@ void ImageDecoder::UpdateBppHistogram(gfx::Size size, size_t image_size_bytes) {
+   DEFINE_BPP_HISTOGRAM(density_point_7_mp_histogram, "0.7MP");
+   DEFINE_BPP_HISTOGRAM(density_point_8_mp_histogram, "0.8MP");
+   DEFINE_BPP_HISTOGRAM(density_point_9_mp_histogram, "0.9MP");
++#if BUILDFLAG(IS_AROS)
++  // The histograms above belong to the current renderer in the resident engine.
++  // Do not cache another renderer's pointers after its recorder is retired.
++  const std::array<CustomCountHistogram* const, 9> density_histogram_small = {
++#else
+   static std::array<CustomCountHistogram* const, 9> density_histogram_small = {
++#endif
+       &density_point_1_mp_histogram, &density_point_2_mp_histogram,
+       &density_point_3_mp_histogram, &density_point_4_mp_histogram,
+       &density_point_5_mp_histogram, &density_point_6_mp_histogram,
+@@ -670,7 +676,13 @@ void ImageDecoder::UpdateBppHistogram(gfx::Size size, size_t image_size_bytes) {
+   DEFINE_BPP_HISTOGRAM(density_11_mp_histogram, "11MP");
+   DEFINE_BPP_HISTOGRAM(density_12_mp_histogram, "12MP");
+   DEFINE_BPP_HISTOGRAM(density_13_mp_histogram, "13MP");
++#if BUILDFLAG(IS_AROS)
++  // The histograms above belong to the current renderer in the resident engine.
++  // Do not cache another renderer's pointers after its recorder is retired.
++  const std::array<CustomCountHistogram* const, 13> density_histogram_big = {
++#else
+   static std::array<CustomCountHistogram* const, 13> density_histogram_big = {
++#endif
+       &density_1_mp_histogram,  &density_2_mp_histogram,
+       &density_3_mp_histogram,  &density_4_mp_histogram,
+       &density_5_mp_histogram,  &density_6_mp_histogram,
 diff --git a/third_party/blink/renderer/platform/instrumentation/BUILD.gn b/third_party/blink/renderer/platform/instrumentation/BUILD.gn
 index 41b484492dccabac68c73777da72799c7a4d2821..d22dcce446a3c59e7d781e5262dd8943bb9bd340 100644
 --- a/third_party/blink/renderer/platform/instrumentation/BUILD.gn
@@ -65201,6 +65586,41 @@ index b223e13e437c1b32f94e0723a9022c5601d5101e..32230282d7a406a643ca856fce876eba
  }
  
  source_set("unit_tests") {
+diff --git a/third_party/blink/renderer/platform/peerconnection/video_codec_factory.cc b/third_party/blink/renderer/platform/peerconnection/video_codec_factory.cc
+index bdddc38575e5c6ff14eb8ea5b4eed92314b2040c..962c1f6288b7ad440d25426a0bf95c1b92e9dc07 100644
+--- a/third_party/blink/renderer/platform/peerconnection/video_codec_factory.cc
++++ b/third_party/blink/renderer/platform/peerconnection/video_codec_factory.cc
+@@ -4,6 +4,13 @@
+ 
+ #include "third_party/blink/renderer/platform/peerconnection/video_codec_factory.h"
+ 
++#include "build/build_config.h"
++#if BUILDFLAG(IS_AROS)
++#include "base/aros/process_local.h"
++#include "base/logging.h"
++#include "base/threading/platform_thread.h"
++#endif
++
+ #include <memory>
+ #include <optional>
+ #include <string>
+@@ -253,6 +260,16 @@ std::unique_ptr<RTCVideoEncoderFactory> CreateHWVideoEncoderFactory(
+         encoder_metrics_provider_factory) {
+   std::unique_ptr<RTCVideoEncoderFactory> encoder_factory;
+ 
++#if BUILDFLAG(IS_AROS)
++  if (!Platform::Current()) {
++    LOG(ERROR) << "[Chromium:AROS:WebRTC] no Platform for this thread: identity="
++               << base::aros::CurrentProcessIdentity() << " thread='"
++               << base::PlatformThread::GetName() << "' gpu_factories="
++               << (gpu_factories != nullptr);
++    return encoder_factory;
++  }
++#endif
++
+   if (gpu_factories && gpu_factories->IsGpuVideoEncodeAcceleratorEnabled() &&
+       Platform::Current()->IsWebRtcHWEncodingEnabled()) {
+     encoder_factory = std::make_unique<RTCVideoEncoderFactory>(
 diff --git a/third_party/blink/renderer/platform/runtime_enabled_features.override.json5 b/third_party/blink/renderer/platform/runtime_enabled_features.override.json5
 index 43cfe5a54118d60898fb4f6bfbcae7ec3a96c53d..2d80c0463e2774ce5a1189348814289e5a837d16 100644
 --- a/third_party/blink/renderer/platform/runtime_enabled_features.override.json5
@@ -65355,6 +65775,32 @@ index e32fe1b6a602494f0dae8bf9deecd51cae55e9aa..1307a8fe2294e1f234fa2d6e6a00e9f6
  // static
  std::unique_ptr<WebThreadScheduler>
  WebThreadScheduler::CreateMainThreadScheduler(
+diff --git a/third_party/blink/renderer/platform/scheduler/main_thread/frame_scheduler_impl.cc b/third_party/blink/renderer/platform/scheduler/main_thread/frame_scheduler_impl.cc
+index c0cfb493526d59e549b346dad72b3d2816c136fd..4f43304887f00a979e7c38de1950cff04aa00302 100644
+--- a/third_party/blink/renderer/platform/scheduler/main_thread/frame_scheduler_impl.cc
++++ b/third_party/blink/renderer/platform/scheduler/main_thread/frame_scheduler_impl.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "third_party/blink/renderer/platform/scheduler/main_thread/frame_scheduler_impl.h"
+ 
++#include "build/build_config.h"
++
+ #include <memory>
+ 
+ #include "base/feature_list.h"
+@@ -982,6 +984,12 @@ void FrameSchedulerImpl::UpdateQueuePolicy(
+     MainThreadTaskQueue* queue,
+     TaskQueue::QueueEnabledVoter* voter) {
+   DCHECK(queue);
++#if BUILDFLAG(IS_AROS)
++  // A native renderer shuts its scheduler down instead of exiting. Its task
++  // queues are detached first; a frame that is still alive must leave them be.
++  if (!queue->GetFrameScheduler())
++    return;
++#endif
+   UpdatePriority(queue);
+ 
+   DCHECK(voter);
 diff --git a/third_party/blink/renderer/platform/scheduler/main_thread/main_thread_scheduler_impl.cc b/third_party/blink/renderer/platform/scheduler/main_thread/main_thread_scheduler_impl.cc
 index 365ce53b567c9076d8b982e8021f2e1f3a7b7ab5..ec1760480158db5d45e6aa2096f44c29036b4bb3 100644
 --- a/third_party/blink/renderer/platform/scheduler/main_thread/main_thread_scheduler_impl.cc

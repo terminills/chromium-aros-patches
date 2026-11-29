@@ -764,6 +764,43 @@ index 9d9927e85bd2c7aab8baba1ca23b54c4c718ab5d..93b85d8c803ea8aca0dcca3a371c1696
      if (res < 0) {
        // If we are sure an error has occurred, or if getsockopt failed for a
        // socket descriptor, make sure we set the error code to a nonzero value.
+diff --git a/rtc_base/platform_thread.cc b/rtc_base/platform_thread.cc
+index 2fee9eb44cfc6d370b2d305b9ff34894c68555c4..4e20fef9d2f3d9c9887e3faa96b078c5f7e5c412 100644
+--- a/rtc_base/platform_thread.cc
++++ b/rtc_base/platform_thread.cc
+@@ -25,6 +25,11 @@
+ 
+ #include "rtc_base/checks.h"
+ 
++#if defined(__AROS__)
++#include "base/aros/process_local.h"
++#include "base/command_line.h"
++#endif
++
+ namespace webrtc {
+ namespace {
+ 
+@@ -194,10 +199,20 @@ PlatformThread PlatformThread::SpawnThread(
+   RTC_DCHECK(name.length() < 64);
+   auto start_thread_function_ptr = new absl::AnyInvocable<void() &&>(
+       [thread_function = std::move(thread_function), name = std::string(name),
++#if defined(__AROS__)
++       process_identity = base::aros::CurrentProcessIdentity(),
++#endif
+        attributes]() mutable {
++#if defined(__AROS__)
++        // The resident engine keys renderer state by the creator's identity.
++        base::CommandLine::ArosBindCurrentThread(process_identity);
++#endif
+         SetCurrentThreadName(name.c_str());
+         SetPriority(attributes.priority);
+         std::move(thread_function)();
++#if defined(__AROS__)
++        base::CommandLine::ArosUnbindCurrentThread();
++#endif
+       });
+ #if defined(WEBRTC_WIN)
+   // See bug 2902 for background on STACK_SIZE_PARAM_IS_A_RESERVATION.
 diff --git a/rtc_base/platform_thread_types.cc b/rtc_base/platform_thread_types.cc
 index 20bf4afc44c82cfa659ee14666984f92f9c713ed..a8b16c45f4ddef1112df711e517b2ef0e6ea9d57 100644
 --- a/rtc_base/platform_thread_types.cc
@@ -787,3 +824,118 @@ index 20bf4afc44c82cfa659ee14666984f92f9c713ed..a8b16c45f4ddef1112df711e517b2ef0
  #elif defined(__EMSCRIPTEN__)
    return static_cast<PlatformThreadId>(pthread_self());
  #else
+diff --git a/rtc_base/thread.cc b/rtc_base/thread.cc
+index 98267423f8ac78f332f98362711f07f3639e23c9..740e2e86289691f7a28c21e4d9f0d5e5dc128e96 100644
+--- a/rtc_base/thread.cc
++++ b/rtc_base/thread.cc
+@@ -91,6 +91,26 @@ class ScopedAutoReleasePool {
+ }  // namespace webrtc
+ #endif
+ 
++#if defined(__AROS__)
++#include <map>
++#include <mutex>
++
++#include "base/aros/process_local.h"
++#include "base/command_line.h"
++
++namespace {
++// The resident engine keys renderer state by the creator's identity.
++std::mutex& ArosStartLock() {
++  static std::mutex* lock = new std::mutex;
++  return *lock;
++}
++std::map<void*, uint64_t>& ArosStartIdentities() {
++  static auto* identities = new std::map<void*, uint64_t>;
++  return *identities;
++}
++}  // namespace
++#endif
++
+ namespace webrtc {
+ 
+ ThreadManager* ThreadManager::Instance() {
+@@ -636,8 +656,20 @@ bool Thread::Start() {
+   pthread_attr_t attr;
+   pthread_attr_init(&attr);
+ 
++#if defined(__AROS__)
++  {
++    std::lock_guard<std::mutex> lock(ArosStartLock());
++    ArosStartIdentities()[this] = base::aros::CurrentProcessIdentity();
++  }
++#endif
+   int error_code = pthread_create(&thread_, &attr, PreRun, this);
+   if (0 != error_code) {
++#if defined(__AROS__)
++    {
++      std::lock_guard<std::mutex> lock(ArosStartLock());
++      ArosStartIdentities().erase(this);
++    }
++#endif
+     RTC_LOG(LS_ERROR) << "Unable to create pthread, error " << error_code;
+     thread_ = 0;
+     return false;
+@@ -717,6 +749,20 @@ DWORD WINAPI Thread::PreRun(LPVOID pv) {
+ void* Thread::PreRun(void* pv) {
+ #endif
+   Thread* thread = static_cast<Thread*>(pv);
++#if defined(__AROS__)
++  {
++    uint64_t process_identity = 0;
++    {
++      std::lock_guard<std::mutex> lock(ArosStartLock());
++      auto it = ArosStartIdentities().find(thread);
++      if (it != ArosStartIdentities().end()) {
++        process_identity = it->second;
++        ArosStartIdentities().erase(it);
++      }
++    }
++    base::CommandLine::ArosBindCurrentThread(process_identity);
++  }
++#endif
+   ThreadManager::Instance()->SetCurrentThread(thread);
+   SetCurrentThreadName(thread->name_.c_str());
+ #if defined(WEBRTC_MAC)
+@@ -725,6 +771,9 @@ void* Thread::PreRun(void* pv) {
+   thread->Run();
+ 
+   ThreadManager::Instance()->SetCurrentThread(nullptr);
++#if defined(__AROS__)
++  base::CommandLine::ArosUnbindCurrentThread();
++#endif
+ #ifdef WEBRTC_WIN
+   return 0;
+ #else
+diff --git a/system_wrappers/include/metrics.h b/system_wrappers/include/metrics.h
+index 6f2795b218afa74c9dfab26de7c03ecc3abb899f..47c70dfc91a7691d6bafdc5ca684d87bba86085c 100644
+--- a/system_wrappers/include/metrics.h
++++ b/system_wrappers/include/metrics.h
+@@ -209,6 +209,19 @@ void NoOp(const Ts&...) {}
+       name, sample,                                       \
+       webrtc::metrics::HistogramFactoryGetEnumeration(name, boundary))
+ 
++#if defined(__AROS__)
++// The resident engine retires a renderer's histograms with the renderer; a
++// pointer cached in a static would outlive them. Look the histogram up for
++// each call.
++#define RTC_HISTOGRAM_COMMON_BLOCK(constant_name, sample,                     \
++                                   factory_get_invocation)                    \
++  do {                                                                        \
++    webrtc::metrics::Histogram* histogram_pointer = factory_get_invocation;   \
++    if (histogram_pointer) {                                                  \
++      webrtc::metrics::HistogramAdd(histogram_pointer, sample);               \
++    }                                                                         \
++  } while (0)
++#else
+ // The name of the histogram should not vary.
+ #define RTC_HISTOGRAM_COMMON_BLOCK(constant_name, sample,                     \
+                                    factory_get_invocation)                    \
+@@ -227,6 +240,7 @@ void NoOp(const Ts&...) {}
+       webrtc::metrics::HistogramAdd(histogram_pointer, sample);               \
+     }                                                                         \
+   } while (0)
++#endif  // defined(__AROS__)
+ 
+ // The histogram is constructed/found for each call.
+ // May be used for histograms with infrequent updates.`

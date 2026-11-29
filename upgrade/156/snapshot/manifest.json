@@ -1,17 +1,17 @@
 {
   "status": "in-progress, not release-ready",
   "chromium_version": "156.0.8078.96",
-  "recorded_utc": "2026-11-28T02:56:44.670785+00:00",
-  "validation": "Source749 exact replay of22 repositories. x64 media746 archive/native link PASS; native747 diagnostic flag probe PASS7001reads/eightcases and externalCDM initialized/initial playback. ARM changed-unit compilePASS; full751 archivePASS, native link in progress. Graphics741 two-core stressPASS48000waits versus originalhang8871. Sustained corrected-engine playback, cache handling and RC qualification remain open.",
+  "recorded_utc": "2026-11-29T08:50:38.945515+00:00",
+  "validation": "Source782, the tree of engine build 781. x64 archive and native link pass. Native x64 QEMU run (2 cores, 8 GiB, software rendering) over 17 sites: 16 render, among them YouTube playback, Twitch, Discord, Slack, ChatGPT, WhatsApp Web, Prime Video, Gmail, Netflix landing and the WebGL aquarium; one site was unreachable from the host as well. One renderer fault remains at renderer shutdown after a page using WebRTC (webrtc::TaskQueueBase::PostTask). Netflix playback with the external CDM passed on an earlier engine of this series (build 770), not re-run on 781. ARM not rebuilt for this snapshot. Not an RC.",
   "repositories": [
     {
       "path": "src",
       "base": "2ad9b7f5a86846e0b264090723a6a78964bb84c4",
       "upstream_url": "https://github.com/chromium/chromium.git",
       "patch": "src.patch",
-      "sha256": "0ade777023dc52853e3ed4762c1fb6282ee9d2f1bbc8d5fb3df829cbc04ff9ad",
-      "applied_tree": "d73ec4c5c51de1b657c120207fe4cb78ff11786a",
-      "bytes": 3181791
+      "sha256": "154d4d93663c18da9f436f749714c46d739290f4e5a43350ddbb776c7d414d60",
+      "applied_tree": "f3d201466c6108aa4d3325b495431f54047eee6a",
+      "bytes": 3200450
     },
     {
       "path": "net/third_party/quiche/src",
@@ -171,9 +171,9 @@
       "base": "19576e37870bfe5a0a910a32f98ff411f722f43a",
       "upstream_url": "https://webrtc.googlesource.com/src.git",
       "patch": "third_party--webrtc.patch",
-      "sha256": "3c300c0916deb6d0e508398ef3a77f334cf1aeeb045723a4f259933a4d4ef705",
-      "applied_tree": "9f79c602839d8e2a1591547024fcf0d6b81aa71d",
-      "bytes": 27262
+      "sha256": "7e189de3d30956d5d01c20a10f1ab4668cf2f68424c68b719de90f6aaa657450",
+      "applied_tree": "0ee2fe4512bf77cc143d9409827cbbff7a74acfd",
+      "bytes": 32745
     },
     {
       "path": "v8",
