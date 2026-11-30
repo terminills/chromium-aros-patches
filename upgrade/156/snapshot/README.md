@@ -1,6 +1,6 @@
 # Chromium 156 AROS migration snapshot
 
-Snapshot **787** targets Chromium **156.0.8078.96 / CEF 8078**. It is in progress,
+Snapshot **793** targets Chromium **156.0.8078.96 / CEF 8078**. It is in progress,
 not an RC. The repository root queues retain Chromium 124.
 
 The manifest contains patches for 22 modified repositories, including Chromium,
@@ -21,6 +21,29 @@ for tested build identities and unresolved DRM/session failures.
 
 Only matched companion modules should be loaded. QEMU tests do not establish
 physical-device qualification or commercial streaming-service compatibility.
+
+## Changes in snapshot 793
+
+- **Shared V8 code range sized from physical memory.** On AROS all isolates of
+  the resident engine (every renderer's main thread, every worker) share one
+  code range, and it was a fixed 64 MiB, a figure from when each isolate had
+  its own. A handful of script-heavy tabs exhausted it and V8 aborted in code
+  allocation (`FatalProcessOutOfMemory` under `RegExpMacroAssembler::GetCode`).
+  It is now 1/32 of physical memory, between 128 MiB and 512 MiB. The memory
+  is really taken at start on AROS.
+- **Thread names reach the task list again.** Chromium threads are native AROS
+  processes here and were all named "Chromium worker"; the 124 port published
+  thread names through pthread. Each thread is now created with a full-width
+  name buffer and writes its Chromium name into it (31 characters).
+- **Thread accounting.** When a child's main function returns, one line
+  `[Chromium:AROS:Owner] return ...` reports how many of its threads are still
+  alive, how many belong to owners that already returned, and the count per
+  owner. Observed: returning renderers leave 0 threads, a few leave 1; most
+  idle threads belong to renderers of earlier pages that have not exited.
+
+Validation of 793: see `manifest.json`. One unexplained fault was seen in the
+second site pass of a long boot (memcmp on the browser IO thread while a
+cookie list was destroyed); it is not understood and not fixed.
 
 ## Changes in snapshot 787
 

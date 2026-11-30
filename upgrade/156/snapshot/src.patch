@@ -4870,10 +4870,15 @@ index 389eecbd79c62d781107b4c1c78cf2e7db9387a2..7e2b66fc9ae6b42f1938120b5402ffd9
  
  #endif  // BASE_BASE_SWITCHES_H_
 diff --git a/base/command_line.cc b/base/command_line.cc
-index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..49c75ded265b52088e8e98e6ddcc257f1021d520 100644
+index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..288e4dc1bfe689f0fac01dbf70f248b369540ba2 100644
 --- a/base/command_line.cc
 +++ b/base/command_line.cc
-@@ -7,6 +7,13 @@
+@@ -4,9 +4,18 @@
+ 
+ #include "base/command_line.h"
+ 
++#include <stdio.h>
++
  #include <algorithm>
  #include <array>
  #include <optional>
@@ -4887,7 +4892,7 @@ index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..49c75ded265b52088e8e98e6ddcc257f
  #include <ostream>
  #include <string_view>
  
-@@ -17,6 +24,9 @@
+@@ -17,6 +26,9 @@
  #include "base/files/file_path.h"
  #include "base/logging.h"
  #include "base/not_fatal_until.h"
@@ -4897,7 +4902,7 @@ index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..49c75ded265b52088e8e98e6ddcc257f
  #include "base/notreached.h"
  #include "base/numerics/checked_math.h"
  #include "base/strings/strcat.h"
-@@ -24,7 +34,15 @@
+@@ -24,7 +36,16 @@
  #include "base/strings/string_tokenizer.h"
  #include "base/strings/string_util.h"
  #include "base/strings/utf_string_conversions.h"
@@ -4910,11 +4915,12 @@ index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..49c75ded265b52088e8e98e6ddcc257f
 +#if BUILDFLAG(IS_AROS)
 +#include <exec/tasks.h>
 +#include <proto/exec.h>
++extern "C" void ArosKPutStr(const char*) asm("KPutStr");
 +#endif
  
  #if BUILDFLAG(IS_WIN)
  #include <windows.h>
-@@ -36,10 +54,64 @@
+@@ -36,10 +57,66 @@
  
  namespace base {
  
@@ -4936,6 +4942,8 @@ index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..49c75ded265b52088e8e98e6ddcc257f
 +  // Workers capture a monotonic identity before native task creation.
 +  std::map<uint64_t, uint64_t> thread_bindings;
 +  std::map<CommandLine*, std::unique_ptr<CommandLine>> initial_command_lines;
++  // Owners whose main function has returned; their threads should be gone.
++  std::map<uint64_t, bool> returned_identities;
 +};
 +
 +CommandLineProcessRegistry& GetCommandLineProcessRegistry() {
@@ -4979,7 +4987,7 @@ index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..49c75ded265b52088e8e98e6ddcc257f
  DuplicateSwitchHandler* g_duplicate_switch_handler = nullptr;
  
  constexpr CommandLine::CharType kSwitchTerminator[] = FILE_PATH_LITERAL("--");
-@@ -264,13 +336,29 @@ void CommandLine::InitUsingArgvForTesting(int argc, const char* const* argv) {
+@@ -264,13 +341,29 @@ void CommandLine::InitUsingArgvForTesting(int argc, const char* const* argv) {
  
  // static
  bool CommandLine::Init(int argc, const char* const* argv) {
@@ -5009,7 +5017,7 @@ index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..49c75ded265b52088e8e98e6ddcc257f
    current_process_commandline_ = new CommandLine(NO_PROGRAM);
  #if BUILDFLAG(IS_WIN)
    current_process_commandline_->ParseFromString(::GetCommandLineW());
-@@ -279,6 +367,7 @@ bool CommandLine::Init(int argc, const char* const* argv) {
+@@ -279,6 +372,7 @@ bool CommandLine::Init(int argc, const char* const* argv) {
    UNSAFE_BUFFERS(current_process_commandline_->InitFromArgv(argc, argv));
  #else
  #error Unsupported platform
@@ -5017,7 +5025,7 @@ index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..49c75ded265b52088e8e98e6ddcc257f
  #endif
  
    return true;
-@@ -286,35 +375,132 @@ bool CommandLine::Init(int argc, const char* const* argv) {
+@@ -286,35 +380,179 @@ bool CommandLine::Init(int argc, const char* const* argv) {
  
  // static
  bool CommandLine::Init(const StringVector& argv) {
@@ -5140,6 +5148,53 @@ index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..49c75ded265b52088e8e98e6ddcc257f
 +}
 +
 +// static
++void CommandLine::ArosLogOwnerReturn() {
++  uint64_t identity = 0;
++  if (!aros::TryCurrentProcessIdentity(&identity)) {
++    return;
++  }
++  unsigned own_threads = 0;
++  unsigned orphan_threads = 0;
++  unsigned bound_threads = 0;
++  char owners[400] = "";
++  int owners_length = 0;
++  {
++    auto& registry = GetCommandLineProcessRegistry();
++    AutoLock lock(registry.lock);
++    for (const auto& binding : registry.thread_bindings) {
++      if (binding.second == identity) {
++        ++own_threads;
++      } else if (registry.returned_identities.count(binding.second)) {
++        ++orphan_threads;
++      }
++    }
++    bound_threads = static_cast<unsigned>(registry.thread_bindings.size());
++    std::map<uint64_t, unsigned> per_owner;
++    for (const auto& binding : registry.thread_bindings) {
++      ++per_owner[binding.second];
++    }
++    for (const auto& owner : per_owner) {
++      const int room = static_cast<int>(sizeof(owners)) - owners_length;
++      if (room < 24) {
++        break;
++      }
++      owners_length += snprintf(owners + owners_length, room, " %llu:%u",
++                                static_cast<unsigned long long>(owner.first),
++                                owner.second);
++    }
++    registry.returned_identities[identity] = true;
++  }
++  // Threads that outlive their owner show up here as a count, not a crash.
++  char line[600];
++  snprintf(line, sizeof(line),
++           "[Chromium:AROS:Owner] return identity=%llu live_threads=%u "
++           "orphan_threads=%u bound_threads=%u owners=%s\n",
++           static_cast<unsigned long long>(identity), own_threads,
++           orphan_threads, bound_threads, owners);
++  ArosKPutStr(line);
++}
++
++// static
 +void CommandLine::ArosUnbindCurrentThread() {
 +  auto& registry = GetCommandLineProcessRegistry();
 +  AutoLock lock(registry.lock);
@@ -5150,7 +5205,7 @@ index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..49c75ded265b52088e8e98e6ddcc257f
  // static
  CommandLine CommandLine::FromArgvWithoutProgram(const StringVector& argv) {
    CommandLine cmd(NO_PROGRAM);
-@@ -438,11 +624,10 @@ void CommandLine::AppendSwitchNative(std::string_view switch_string,
+@@ -438,11 +676,10 @@ void CommandLine::AppendSwitchNative(std::string_view switch_string,
  #if BUILDFLAG(ENABLE_COMMANDLINE_SEQUENCE_CHECKS)
    sequence_checker_.Check();
  #endif
@@ -5164,10 +5219,10 @@ index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..49c75ded265b52088e8e98e6ddcc257f
  #endif
    size_t prefix_length = GetSwitchPrefixLength(combined_switch_string);
 diff --git a/base/command_line.h b/base/command_line.h
-index 49c60f3e12494248d66e3cbdaf324d3a150b5473..612fc38a7d74e7b40d81f6e59b4c24f57b7d0808 100644
+index 49c60f3e12494248d66e3cbdaf324d3a150b5473..a25df2783a6945d6722e0073e0c074964019304b 100644
 --- a/base/command_line.h
 +++ b/base/command_line.h
-@@ -131,6 +131,13 @@ class BASE_EXPORT CommandLine {
+@@ -131,6 +131,16 @@ class BASE_EXPORT CommandLine {
    // Returns true if the CommandLine has been initialized for the given process.
    static bool InitializedForCurrentProcess();
  
@@ -5176,6 +5231,9 @@ index 49c60f3e12494248d66e3cbdaf324d3a150b5473..612fc38a7d74e7b40d81f6e59b4c24f5
 +  // Zero remains bootstrap; retired identities cannot inherit another owner.
 +  static void ArosBindCurrentThread(uint64_t process_identity);
 +  static void ArosUnbindCurrentThread();
++  // Logs how many threads are still bound to the calling owner, and to owners
++  // that have already returned, when an owner's main function returns.
++  static void ArosLogOwnerReturn();
 +#endif
 +
    // Initialize from an argv vector.
@@ -13446,10 +13504,10 @@ index 0000000000000000000000000000000000000000..2d2f546b43a222094f70e46a853bed41
 +#endif  // BASE_THREADING_AROS_CODEC_THREAD_PLACEMENT_H_
 diff --git a/base/threading/aros_native_task.cc b/base/threading/aros_native_task.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..f7b9bdc68416b23c29c8491cf36996097e74ebc7
+index 0000000000000000000000000000000000000000..a7d63ce851e4278fc4b27cdaf6657fc59701d63e
 --- /dev/null
 +++ b/base/threading/aros_native_task.cc
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,202 @@
 +// Copyright 2026 The Chromium Authors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -13485,6 +13543,7 @@ index 0000000000000000000000000000000000000000..f7b9bdc68416b23c29c8491cf3699609
 +
 +namespace {
 +thread_local ArosPlatformTask* current_native_task = nullptr;
++constexpr size_t kTaskNameCapacity = 31;
 +
 +// Existing AROS CRT registry ABI. Native tasks need the same per-task library
 +// initialization as any other caller; this does not create a POSIX thread.
@@ -13555,12 +13614,24 @@ index 0000000000000000000000000000000000000000..f7b9bdc68416b23c29c8491cf3699609
 +  const unsigned slot = __atomic_fetch_add(&next_cpu, 1u, __ATOMIC_RELAXED);
 +  // Leave CPU 0 for the application/UI on SMP, but work on UP too.
 +  KrnGetCPUMask(cpus > 1 ? 1 + slot % (cpus - 1) : 0, mask);
++  // DOS copies NP_Name into a buffer the process owns for its lifetime. Ask
++  // for the full width so the thread can publish its own name in place later.
++  char padded_name[kTaskNameCapacity + 1];
++  size_t name_length = 0;
++  for (; name && name[name_length] && name_length < kTaskNameCapacity;
++       ++name_length) {
++    padded_name[name_length] = name[name_length];
++  }
++  for (; name_length < kTaskNameCapacity; ++name_length) {
++    padded_name[name_length] = ' ';
++  }
++  padded_name[kTaskNameCapacity] = 0;
 +  ObtainSemaphore(&control->gate);
 +  TASK_TRACE("create");
 +  auto* process = CreateNewProcTags(
 +      NP_Entry, reinterpret_cast<IPTR>(TaskEntry),
 +      NP_UserData, reinterpret_cast<IPTR>(control),
-+      NP_Name, reinterpret_cast<IPTR>(name),
++      NP_Name, reinterpret_cast<IPTR>(padded_name),
 +      NP_StackSize, stack_size ? stack_size : 2 * 1024 * 1024,
 +      NP_Priority, priority, NP_Affinity, reinterpret_cast<IPTR>(mask), TAG_DONE);
 +  TASK_TRACE("created");
@@ -13626,12 +13697,25 @@ index 0000000000000000000000000000000000000000..f7b9bdc68416b23c29c8491cf3699609
 +  return current_native_task ? static_cast<void*>(current_native_task)
 +                             : static_cast<void*>(FindTask(nullptr));
 +}
++
++void ArosPlatformTaskSetCurrentName(const char* name) {
++  if (!current_native_task || !name) return;
++  Task* task = FindTask(nullptr);
++  Forbid();
++  char* buffer = reinterpret_cast<char*>(task->tc_Node.ln_Name);
++  if (buffer) {
++    size_t i = 0;
++    for (; i < kTaskNameCapacity && name[i]; ++i) buffer[i] = name[i];
++    buffer[i] = 0;
++  }
++  Permit();
++}
 diff --git a/base/threading/aros_native_task.h b/base/threading/aros_native_task.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..8ab9a806898daae7ea91dfaa6198366ebad2cc29
+index 0000000000000000000000000000000000000000..dd557b8d887068566b255f121e66182ac69e8d0c
 --- /dev/null
 +++ b/base/threading/aros_native_task.h
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,21 @@
 +// Copyright 2026 The Chromium Authors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -13649,6 +13733,9 @@ index 0000000000000000000000000000000000000000..8ab9a806898daae7ea91dfaa6198366e
 +// Transfers handle ownership to the running task, or reaps an exited task.
 +void ArosPlatformTaskDetach(ArosPlatformTask* task);
 +void* ArosPlatformTaskCurrentHandle();
++// Writes a bounded copy of |name| into the calling native task's own Exec name
++// buffer. Does nothing on a task that ArosPlatformTaskStart did not create.
++void ArosPlatformTaskSetCurrentName(const char* name);
 +#endif
 diff --git a/base/threading/hang_watcher.cc b/base/threading/hang_watcher.cc
 index 8d87190fadd41d99995bbbfc39695ebbccb0b207..3aad298929b9432e3ac5798a2d0f5f7ebe81f3e1 100644
@@ -13701,14 +13788,15 @@ index 60ffb6de76bba7d871a434ae83f253465bc335e8..817b85a870eb0ffa780ce656ef4c1624
      return handle_ == other.handle_;
 diff --git a/base/threading/platform_thread_aros.cc b/base/threading/platform_thread_aros.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..486a525e141bb9561b8d700cb1f5e870090bb489
+index 0000000000000000000000000000000000000000..71116830f916ce04baf6b0e3f7e6bac9a2805f57
 --- /dev/null
 +++ b/base/threading/platform_thread_aros.cc
-@@ -0,0 +1,421 @@
+@@ -0,0 +1,423 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
++#include "base/threading/aros_native_task.h"
 +#include "base/threading/platform_thread.h"
 +
 +#include <pthread.h>
@@ -14110,8 +14198,9 @@ index 0000000000000000000000000000000000000000..486a525e141bb9561b8d700cb1f5e870
 +void PlatformThreadBase::SetName(const std::string& name) {
 +  SetNameCommon(name);
 +
-+  // Native workers are named at process creation. Keep the full dynamic name
-+  // in ThreadIdNameManager; arbitrary Exec task-name storage is not writable.
++  // ThreadIdNameManager keeps the full name; the native task shows a bounded
++  // copy, written into the name buffer DOS allocated for it at creation.
++  ArosPlatformTaskSetCurrentName(name.c_str());
 +
 +}
 +
@@ -47965,22 +48054,38 @@ index a87b06a928f755e089a24b3938c5cbaa9b6da43b..7de3ec2f78d6207c9fcfc410e8b5bf15
  
    void Unmap(base::span<uint8_t> mapping) override {
 diff --git a/gin/isolate_holder.cc b/gin/isolate_holder.cc
-index 9157a6b0208b0758df92b3323c0f379b0adc109f..47c7bde6dfb49564aa5fd12b3944ff81c33eb5c9 100644
+index 9157a6b0208b0758df92b3323c0f379b0adc109f..23f889da36b71f1a5766e7fc5fb499eacbddc5e8 100644
 --- a/gin/isolate_holder.cc
 +++ b/gin/isolate_holder.cc
-@@ -192,6 +192,16 @@ IsolateHolder::getDefaultIsolateParams() {
+@@ -8,6 +8,7 @@
+ #include <stdlib.h>
+ #include <string.h>
+ 
++#include <algorithm>
+ #include <memory>
+ #include <optional>
+ #include <utility>
+@@ -192,6 +193,24 @@ IsolateHolder::getDefaultIsolateParams() {
    params->constraints.ConfigureDefaults(
        base::SysInfo::AmountOfTotalPhysicalMemory().InBytes(),
        base::SysInfo::AmountOfVirtualMemory().InBytes());
 +#if BUILDFLAG(IS_AROS)
 +  // AROS has no sparse address-space reservation: every page V8 reserves is
-+  // physically backed (and zeroed) at reservation time. Without pointer
-+  // compression each isolate gets its own code range, and the x64 default of
-+  // 512 MiB per isolate - main thread, every worker, every service worker -
-+  // exhausts an 8 GiB machine on a worker-heavy site (twitch.tv: the third
-+  // isolate's reservation failed). Size the range for the JIT code a page
-+  // actually produces instead.
-+  params->constraints.set_code_range_size_in_bytes(64 * 1024 * 1024);
++  // physically backed (and zeroed) at reservation time, so the x64 default
++  // cannot be reserved blindly. The resident engine shares one code range
++  // among all its isolates - every renderer's main thread, every worker,
++  // every service worker - and the first isolate's request fixes its size.
++  // A fixed 64 MiB was exhausted by a handful of script-heavy tabs (V8
++  // FatalProcessOutOfMemory in code allocation). Scale it with the machine:
++  // 1/32 of physical memory, between 128 MiB and 512 MiB.
++  {
++    constexpr size_t kMiB = 1024 * 1024;
++    size_t code_range = static_cast<size_t>(
++        base::SysInfo::AmountOfTotalPhysicalMemory().InBytes() / 32);
++    code_range = std::clamp(code_range, 128 * kMiB, 512 * kMiB);
++    code_range &= ~(kMiB - 1);
++    params->constraints.set_code_range_size_in_bytes(code_range);
++  }
 +#endif
    params->array_buffer_allocator = g_array_buffer_allocator;
    params->allow_atomics_wait = true;

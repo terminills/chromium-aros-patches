@@ -563,7 +563,7 @@ index b2f30ae0a0a23593f035ab5029bec530831553fc..8a9c81fe5b3470635a356849a32b3d2a
        std::move(native_delegate), use_shared_texture, use_external_begin_frame);
  #endif
 diff --git a/libcef/browser/main_runner.cc b/libcef/browser/main_runner.cc
-index 367b389745a19674736df255ed967175e5c58006..2f2682c0bb917cd159f7019c06eda4eacf3e61ab 100644
+index 367b389745a19674736df255ed967175e5c58006..1e0a90e005adc6421753b607d700fb99b12cf093 100644
 --- a/libcef/browser/main_runner.cc
 +++ b/libcef/browser/main_runner.cc
 @@ -6,6 +6,7 @@
@@ -599,7 +599,7 @@ index 367b389745a19674736df255ed967175e5c58006..2f2682c0bb917cd159f7019c06eda4ea
  CefMainRunner::CefMainRunner(bool multi_threaded_message_loop,
                               bool external_message_pump)
      : multi_threaded_message_loop_(multi_threaded_message_loop),
-@@ -208,15 +219,36 @@ int CefMainRunner::RunAsHelperProcess(const CefMainArgs& args,
+@@ -208,15 +219,37 @@ int CefMainRunner::RunAsHelperProcess(const CefMainArgs& args,
      return CEF_RESULT_CODE_BAD_PROCESS_TYPE;
    }
  
@@ -627,6 +627,7 @@ index 367b389745a19674736df255ed967175e5c58006..2f2682c0bb917cd159f7019c06eda4ea
 +      aros_base_retire_child_histograms();
 +      aros_base_retire_child_features();
 +      aros_base_retire_child_field_trials();
++      base::CommandLine::ArosLogOwnerReturn();
 +      base::CommandLine::Reset();
 +      CHECK(!base::CommandLine::InitializedForCurrentProcess());
 +    }
