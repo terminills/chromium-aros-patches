@@ -114,7 +114,14 @@ them separately.
 
 ## Licensing
 
-Original source and patches retain their upstream copyright and license
+The AROS port in this repository - the changes these patches make to
+Chromium, V8, CEF and their dependencies, and the scripts and documents here -
+is licensed under the AROS Public License, version 1.1; see [LICENSE](LICENSE).
+The APL is file-based: whoever distributes a changed version of these files
+makes those changes available under the same licence.
+
+The code the patches apply to is not relicensed. Original source and patches
+retain their upstream copyright and license
 notices. Chromium and its dependencies have multiple licenses; this repository
 does not relicense them. Review the corresponding upstream source licenses
 and redistribution requirements when building a package. Proprietary media
