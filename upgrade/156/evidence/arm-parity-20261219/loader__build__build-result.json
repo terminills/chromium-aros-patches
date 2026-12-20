@@ -1,0 +1,104 @@
+[
+  {
+    "name": "lso_elf",
+    "command": [
+      "@TOOLCHAIN_WORKSPACE@/master229-arm-crosstools/aarch64-aros-gcc",
+      "--sysroot=@STAGING@/master623-arm64-sdk",
+      "-O1",
+      "-g",
+      "-mcmodel=large",
+      "-fno-pic",
+      "-fno-stack-protector",
+      "-Wall",
+      "-Wextra",
+      "-c",
+      "@WORK@/loader/compiler/linuxso/lso_elf.c",
+      "-o",
+      "@WORK@/loader/build/lso_elf.o"
+    ],
+    "exit": 0
+  },
+  {
+    "name": "archive",
+    "command": [
+      "@TOOLCHAIN_WORKSPACE@/master229-arm-crosstools/aarch64-aros-ar",
+      "rcs",
+      "@WORK@/loader/build/liblinuxso.a",
+      "@WORK@/loader/build/lso_elf.o",
+      "@WORK@/loader/build/lso_file.o",
+      "@WORK@/loader/build/lso_mem.o",
+      "@WORK@/loader/build/lso_pthread.o",
+      "@WORK@/loader/build/lso_shim.o",
+      "@WORK@/loader/build/lso_syscall.o",
+      "@WORK@/loader/build/lso_task.o",
+      "@WORK@/loader/build/lso_aarch64.o"
+    ],
+    "exit": 0
+  },
+  {
+    "name": "probe",
+    "command": [
+      "@TOOLCHAIN_WORKSPACE@/master229-arm-crosstools/aarch64-aros-gcc",
+      "--sysroot=@STAGING@/master623-arm64-sdk",
+      "-O1",
+      "-g",
+      "-mcmodel=large",
+      "-fno-pic",
+      "-fno-stack-protector",
+      "-Wall",
+      "-Wextra",
+      "-I@WORK@/loader/compiler/linuxso",
+      "@WORK@/loader/compiler/linuxso/tests/probe.c",
+      "-L@WORK@/loader/build",
+      "-llinuxso",
+      "-lpthread",
+      "-o",
+      "@WORK@/loader/build/LinuxSOProbe"
+    ],
+    "exit": 0
+  },
+  {
+    "name": "reject",
+    "command": [
+      "@TOOLCHAIN_WORKSPACE@/master229-arm-crosstools/aarch64-aros-gcc",
+      "--sysroot=@STAGING@/master623-arm64-sdk",
+      "-O1",
+      "-g",
+      "-mcmodel=large",
+      "-fno-pic",
+      "-fno-stack-protector",
+      "-Wall",
+      "-Wextra",
+      "-I@WORK@/loader/compiler/linuxso",
+      "@WORK@/loader/compiler/linuxso/tests/reject.c",
+      "-L@WORK@/loader/build",
+      "-llinuxso",
+      "-lpthread",
+      "-o",
+      "@WORK@/loader/build/LinuxSOReject"
+    ],
+    "exit": 0
+  },
+  {
+    "name": "concurrent",
+    "command": [
+      "@TOOLCHAIN_WORKSPACE@/master229-arm-crosstools/aarch64-aros-gcc",
+      "--sysroot=@STAGING@/master623-arm64-sdk",
+      "-O1",
+      "-g",
+      "-mcmodel=large",
+      "-fno-pic",
+      "-fno-stack-protector",
+      "-Wall",
+      "-Wextra",
+      "-I@WORK@/loader/compiler/linuxso",
+      "@WORK@/loader/compiler/linuxso/tests/concurrent.c",
+      "-L@WORK@/loader/build",
+      "-llinuxso",
+      "-lpthread",
+      "-o",
+      "@WORK@/loader/build/LinuxSOConcurrent"
+    ],
+    "exit": 0
+  }
+]

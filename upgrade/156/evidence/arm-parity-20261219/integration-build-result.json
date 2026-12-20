@@ -1,0 +1,149 @@
+{
+  "status": "BUILD_PASS_RUNTIME_PENDING",
+  "source_pins": {
+    "recorded_utc": "2026-12-20T00:22:07.548641+00:00",
+    "repositories": [
+      {
+        "path": "@CHROMIUM_SRC@",
+        "head": "e9c1e2448463c1192d259b4ed34b3f913c3e7d59"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/net/third_party/quiche/src",
+        "head": "596878cd774a50b17e95c7be6020c2870fe6e26d"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/angle",
+        "head": "4207d5e3f8997e48c462c55be2b8ac3cadc28b04"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/boringssl/src",
+        "head": "92d4e105309a90d1c2c5570861154c501a86b434"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/dawn",
+        "head": "1c4ea29697ea1f23e111042ccaf10f29fbbd8700"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/depot_tools",
+        "head": "20bea9f420073c847048f47f8e6494241ae46cdc"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/flac",
+        "head": "c8633b47052c163f37b0d18fdb423a4b9bda8494"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/google_benchmark/src",
+        "head": "e3eb1a680b37703770ef11d71a6711d276257050"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/icu",
+        "head": "38476ea0d026d8535244e31d7ee5dd79a5bebc17"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/libaom/source/libaom",
+        "head": "40091bb36e56a6cac6d7496006329bdf76f05b52"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/libjpeg_turbo",
+        "head": "cb407acec33e84add1349c53620c14a4d384def9"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/libvpx/source/libvpx",
+        "head": "dc488012d04e32fb42481e03f8728f5c45d9e616"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/openscreen/src",
+        "head": "795f564e9da3d682618b1dec06d65cb0bbc90130"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/pdfium",
+        "head": "dc65c902f66e342c976331e29d0a582b191a0327"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/perfetto",
+        "head": "f1d124c077e2cbe809acafee3b4b4a255b433c34"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/skia",
+        "head": "5b5bea24e7eaeefc811912f8f3f6b219b61e61f5"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/sqlite/src",
+        "head": "e9e6363a54350a2d0ebcd7268a55658c0cbb92c2"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/tflite/src",
+        "head": "f755b2b32f275786405d3937acf2c383d72f9886"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/webrtc",
+        "head": "afd33476828ea560a561e5fcc41d1703bc977cc9"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/v8",
+        "head": "baccf8cd31af4c7e8483b940895b9c942ee7f595"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/cef",
+        "head": "71ff28ca28ea8caadb91ba4bb2c83802663c8674"
+      },
+      {
+        "path": "@CHROMIUM_SRC@/third_party/ffmpeg",
+        "head": "b09928e433db7e19478072171897ad9373b9369c"
+      },
+      {
+        "path": "@JOB_WORKSPACE@/aros-web",
+        "head": "e87807c699615d1383c1fa514a13074f142f9daf"
+      }
+    ]
+  },
+  "steps": [
+    {
+      "command": [
+        "@TOOLCHAIN_WORKSPACE@/master229-arm-crosstools/aarch64-aros-ar",
+        "crST",
+        "@WORK@/integration/libcef.a",
+        "@@WORK@/integration/archive-members.rsp"
+      ],
+      "cwd": "@WORK@/integration",
+      "pid": 3635155,
+      "started": 1797728824.48153,
+      "exit_code": 0,
+      "finished": 1797729079.7634797
+    },
+    {
+      "command": [
+        "make",
+        "-j1",
+        "SHELL=/bin/bash",
+        "CHROMIUM_SRC=@CHROMIUM_SRC@",
+        "CEF_OUTPUT=@STAGING@/cef624-arm64",
+        "V8_OUTPUT=@STAGING@/v8-624-arm64",
+        "CEF_ARCHIVE=@WORK@/integration/libcef.a",
+        "CEF_BLINK_USELIBS=stdc++ stdc stdcio posixc pthread m atomic debug net cybergraphics graphics intuition oop v8 vulkan EGL GL linuxso",
+        "USER_LDFLAGS=-static-libstdc++ -Wl,--no-relax -Wl,--whole-archive @WORK@/integration/libcef.a -Wl,--no-whole-archive -Wl,@@STAGING@/master622/arm-build/bin/raspi-aarch64-smp/gen/external/aros-web/libs/cef-blink/linklibs/cef-rust-libraries.rsp -L@WORK@/loader/build",
+        "workbench-libs-cef-blink-quick"
+      ],
+      "cwd": "@STAGING@/master622/arm-build",
+      "pid": 3642906,
+      "started": 1797729400.1266181,
+      "exit_code": 0,
+      "finished": 1797730004.041588
+    }
+  ],
+  "libraries": {
+    "v8.library": {
+      "bytes": 129465624,
+      "sha256": "406e05de70117c785951617b15a3f929e87f2d042f5fe96dd1338b1b0b8091e0"
+    },
+    "cef-blink.library": {
+      "bytes": 502927312,
+      "sha256": "eb52920e30aa80d3042fc76567cf40808a082710436364949eaba51de1c8b61c"
+    }
+  },
+  "integration_object": "c156b01631ae67be5888178188f03bf004af744b97eb568e0291186252ce0382",
+  "loader_archive": "d36ee1924a5fcf9dd1edada1f0f09f34a5ea91b02266199e71eb61c7af70b28a",
+  "kernel": "c3b3be61f28a1ba8bcd37a6d73b877877fc51d58ad6e6adcf073a5fbd205a8c0",
+  "loader_commit": "21c42e60b99e88dcacbdfcf205e40ee2cf0d1ba4",
+  "integration_commit": "e415dee0394e717cb9bebfdd06a2589d68c51e3c"
+}

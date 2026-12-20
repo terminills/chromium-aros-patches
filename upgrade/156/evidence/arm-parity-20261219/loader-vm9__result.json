@@ -1,0 +1,79 @@
+{
+  "status": "PASS",
+  "environment": "Native AROS AArch64 QEMU raspi4b",
+  "cases": [
+    [
+      "gnu",
+      "LinuxSOProbe",
+      "gnu.so",
+      null
+    ],
+    [
+      "sysv",
+      "LinuxSOProbe",
+      "sysv.so",
+      null
+    ],
+    [
+      "traditional",
+      "LinuxSOProbe",
+      "traditional.so",
+      null
+    ],
+    [
+      "raw",
+      "LinuxSOProbe",
+      "raw.so",
+      null
+    ],
+    [
+      "entropy",
+      "LinuxSOProbe",
+      "entropy.so",
+      null
+    ],
+    [
+      "concurrent-raw",
+      "LinuxSOConcurrent",
+      "raw.so",
+      "20"
+    ],
+    [
+      "concurrent-tls",
+      "LinuxSOConcurrent",
+      "tls-only.so",
+      "1"
+    ],
+    [
+      "bad-machine",
+      "LinuxSOReject",
+      "bad-machine.so",
+      "ET_DYN"
+    ],
+    [
+      "missing",
+      "LinuxSOReject",
+      "missing.so",
+      "intentionally_missing_symbol"
+    ],
+    [
+      "bad-reloc",
+      "LinuxSOReject",
+      "bad-reloc.so",
+      "initial-exec-TLS"
+    ],
+    [
+      "bad-bounds",
+      "LinuxSOReject",
+      "bad-bounds.so",
+      "relocation-bounds"
+    ],
+    [
+      "bad-relaent",
+      "LinuxSOReject",
+      "bad-relaent.so",
+      "invalid dynamic"
+    ]
+  ],
+  "serial_sha256": "5578080dfdf87a0678335a23e761fce5f90a111f2b5f2038ed85b0ef97588aac"
+}

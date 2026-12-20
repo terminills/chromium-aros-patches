@@ -5,6 +5,21 @@ contains reproducible prerequisites while the main AROS patch queue is migrated.
 It is not a finished browser or CEF binary release. The root `PINS`, `EXPORT.json`
 and patch queues still describe the retained Chromium 124 baseline.
 
+## AArch64 parity and native loader — 2026-12-20 UTC
+
+The [current snapshot](snapshot/README.md) includes the committed shared x86-64
+and AArch64 source plus ARM64 native-library integration. All 22 repository
+patches replay exactly. Fresh ARM CEF/V8 archives and native engine builds pass;
+CEF's 119 generated feature headers and the V8 feature configuration match x64
+apart from documented CPU differences. The new
+[native ARM64 loader and kernel hook](aros/aarch64-linuxso/README.md) pass twelve
+native QEMU cases, and the shared loader still compiles and links for x86-64.
+[Evidence and acceptance gaps](evidence/arm-parity-20261219/README.md) distinguish
+build/configuration results from runtime and physical-device qualification.
+The final native Vulkan run passes all 11 browser checks, including WebGL1/2
+pixels and H.264/AAC play/seek/replay. The earlier forced-software control and
+its unavailable WebGL contexts remain recorded separately.
+
 ## Native H.264/AAC and current external CDM — 2026-11-28 UTC
 
 [Source749 and native debug-flag evidence](evidence/media752/README.md) publish the Chromium-specific environment-cache race correction, a complete x86-64 build and a native flag test. ARM native linking and sustained playback qualification continue.

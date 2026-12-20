@@ -1,0 +1,160 @@
+[
+  {
+    "file": "lso_elf.c",
+    "command": [
+      "@TOOLCHAIN_WORKSPACE@/master229-x64-crosstools/x86_64-aros-gcc",
+      "--sysroot=@STAGING@/master623-x64-sdk",
+      "-O1",
+      "-g",
+      "-fno-pic",
+      "-fno-stack-protector",
+      "-Wall",
+      "-Wextra",
+      "-c",
+      "@WORK@/loader/compiler/linuxso/lso_elf.c",
+      "-o",
+      "@WORK@/loader/build-x64/lso_elf.o"
+    ],
+    "exit": 0
+  },
+  {
+    "file": "lso_file.c",
+    "command": [
+      "@TOOLCHAIN_WORKSPACE@/master229-x64-crosstools/x86_64-aros-gcc",
+      "--sysroot=@STAGING@/master623-x64-sdk",
+      "-O1",
+      "-g",
+      "-fno-pic",
+      "-fno-stack-protector",
+      "-Wall",
+      "-Wextra",
+      "-c",
+      "@WORK@/loader/compiler/linuxso/lso_file.c",
+      "-o",
+      "@WORK@/loader/build-x64/lso_file.o"
+    ],
+    "exit": 0
+  },
+  {
+    "file": "lso_mem.c",
+    "command": [
+      "@TOOLCHAIN_WORKSPACE@/master229-x64-crosstools/x86_64-aros-gcc",
+      "--sysroot=@STAGING@/master623-x64-sdk",
+      "-O1",
+      "-g",
+      "-fno-pic",
+      "-fno-stack-protector",
+      "-Wall",
+      "-Wextra",
+      "-c",
+      "@WORK@/loader/compiler/linuxso/lso_mem.c",
+      "-o",
+      "@WORK@/loader/build-x64/lso_mem.o"
+    ],
+    "exit": 0
+  },
+  {
+    "file": "lso_pthread.c",
+    "command": [
+      "@TOOLCHAIN_WORKSPACE@/master229-x64-crosstools/x86_64-aros-gcc",
+      "--sysroot=@STAGING@/master623-x64-sdk",
+      "-O1",
+      "-g",
+      "-fno-pic",
+      "-fno-stack-protector",
+      "-Wall",
+      "-Wextra",
+      "-c",
+      "@WORK@/loader/compiler/linuxso/lso_pthread.c",
+      "-o",
+      "@WORK@/loader/build-x64/lso_pthread.o"
+    ],
+    "exit": 0
+  },
+  {
+    "file": "lso_shim.c",
+    "command": [
+      "@TOOLCHAIN_WORKSPACE@/master229-x64-crosstools/x86_64-aros-gcc",
+      "--sysroot=@STAGING@/master623-x64-sdk",
+      "-O1",
+      "-g",
+      "-fno-pic",
+      "-fno-stack-protector",
+      "-Wall",
+      "-Wextra",
+      "-c",
+      "@WORK@/loader/compiler/linuxso/lso_shim.c",
+      "-o",
+      "@WORK@/loader/build-x64/lso_shim.o"
+    ],
+    "exit": 0
+  },
+  {
+    "file": "lso_syscall.c",
+    "command": [
+      "@TOOLCHAIN_WORKSPACE@/master229-x64-crosstools/x86_64-aros-gcc",
+      "--sysroot=@STAGING@/master623-x64-sdk",
+      "-O1",
+      "-g",
+      "-fno-pic",
+      "-fno-stack-protector",
+      "-Wall",
+      "-Wextra",
+      "-c",
+      "@WORK@/loader/compiler/linuxso/lso_syscall.c",
+      "-o",
+      "@WORK@/loader/build-x64/lso_syscall.o"
+    ],
+    "exit": 0
+  },
+  {
+    "file": "lso_task.c",
+    "command": [
+      "@TOOLCHAIN_WORKSPACE@/master229-x64-crosstools/x86_64-aros-gcc",
+      "--sysroot=@STAGING@/master623-x64-sdk",
+      "-O1",
+      "-g",
+      "-fno-pic",
+      "-fno-stack-protector",
+      "-Wall",
+      "-Wextra",
+      "-c",
+      "@WORK@/loader/compiler/linuxso/lso_task.c",
+      "-o",
+      "@WORK@/loader/build-x64/lso_task.o"
+    ],
+    "exit": 0
+  },
+  {
+    "file": "lso_syscall_tramp.S",
+    "command": [
+      "@TOOLCHAIN_WORKSPACE@/master229-x64-crosstools/x86_64-aros-gcc",
+      "--sysroot=@STAGING@/master623-x64-sdk",
+      "-O1",
+      "-g",
+      "-fno-pic",
+      "-fno-stack-protector",
+      "-Wall",
+      "-Wextra",
+      "-c",
+      "@WORK@/loader/compiler/linuxso/lso_syscall_tramp.S",
+      "-o",
+      "@WORK@/loader/build-x64/lso_syscall_tramp.o"
+    ],
+    "exit": 0
+  },
+  {
+    "command": [
+      "@TOOLCHAIN_WORKSPACE@/master229-x64-crosstools/x86_64-aros-gcc",
+      "--sysroot=@STAGING@/master623-x64-sdk",
+      "-I@WORK@/loader/compiler/linuxso",
+      "@WORK@/loader/compiler/linuxso/tests/probe.c",
+      "-L@WORK@/loader/build-x64",
+      "-llinuxso",
+      "-lpthread",
+      "-o",
+      "@WORK@/loader/build-x64/LinuxSOProbe"
+    ],
+    "exit": 0
+  }
+]

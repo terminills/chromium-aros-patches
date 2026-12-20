@@ -5293,15 +5293,17 @@ index c5591140dd64a374bea2aa2f89236f5ad150a44d..cd43be99a628dc200d490bf1578f8e60
  bool BeingDebugged() {
 diff --git a/base/debug/stack_trace_aros.cc b/base/debug/stack_trace_aros.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..e39877c604521046c35f83c7d92efcb0dbd62450
+index 0000000000000000000000000000000000000000..6fc2991dd874efd86f76784f9bfb41f1b55a08e8
 --- /dev/null
 +++ b/base/debug/stack_trace_aros.cc
-@@ -0,0 +1,186 @@
+@@ -0,0 +1,252 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
 +
 +#include "base/debug/stack_trace.h"
++
++#include "build/build_config.h"
 +
 +#pragma push_macro("SCHED_RR")
 +#undef SCHED_RR
@@ -5315,6 +5317,7 @@ index 0000000000000000000000000000000000000000..e39877c604521046c35f83c7d92efcb0
 +#include <utility/tagitem.h>
 +
 +#include <algorithm>
++#include <cstdint>
 +#include <cstdio>
 +#include <ostream>
 +
@@ -5399,7 +5402,70 @@ index 0000000000000000000000000000000000000000..e39877c604521046c35f83c7d92efcb0
 +      static_cast<ULONG>(std::min(trace.size(), StackTrace::kMaxTraces)));
 +  for (ULONG i = 0; i < depth; ++i)
 +    trace[i] = frames[i];
-+  return static_cast<size_t>(depth);
++  size_t count = static_cast<size_t>(depth);
++
++  // The frame-pointer walk ends at the first frame built without one (Rust
++  // code, hand-written assembly). When it comes back short, add the stack
++  // words above the current frame that are return addresses: they resolve to a
++  // loaded module and follow a call instruction. Stale words can appear among
++  // them; the entries after the walked ones are candidates, in stack order.
++  constexpr size_t kShortWalk = 8;
++  constexpr size_t kMaxScannedWords = 4096;
++  const size_t limit = std::min(trace.size(), StackTrace::kMaxTraces);
++  if (count < kShortWalk && count < limit) {
++    struct Task* self = FindTask(nullptr);
++    auto* word = reinterpret_cast<const uintptr_t*>(__builtin_frame_address(0));
++    auto* upper = reinterpret_cast<const uintptr_t*>(self->tc_SPUpper);
++    auto* lower = reinterpret_cast<const uintptr_t*>(self->tc_SPLower);
++    struct Library* DebugBase = OpenLibrary("debug.library", 0);
++    if (DebugBase && word >= lower && word < upper) {
++      for (size_t n = 0;
++           word < upper && n < kMaxScannedWords && count < limit; ++word, ++n) {
++        const uintptr_t value = *word;
++        if (value < 0x10000 || (value >> 47) != 0 ||
++            (value >= reinterpret_cast<uintptr_t>(lower) &&
++             value < reinterpret_cast<uintptr_t>(upper)))
++          continue;
++        bool seen = false;
++        for (size_t i = 0; i < count && !seen; ++i)
++          seen = reinterpret_cast<uintptr_t>(trace[i]) == value;
++        if (seen)
++          continue;
++        char* module_name = nullptr;
++        struct TagItem tags[] = {
++            {DL_ModuleName, reinterpret_cast<IPTR>(&module_name)},
++            {TAG_DONE, 0},
++        };
++        if (!DecodeLocationA(reinterpret_cast<void*>(value), tags) ||
++            !module_name)
++          continue;
++        const auto* code = reinterpret_cast<const uint8_t*>(value);
++#if defined(ARCH_CPU_X86_64)
++        // call rel32, or an indirect call (FF /2) of 2, 3, 6 or 7 bytes.
++        const auto indirect = [code](int length) {
++          return code[-length] == 0xff && ((code[1 - length] >> 3) & 7) == 2;
++        };
++        const bool after_call = code[-5] == 0xe8 || indirect(2) ||
++                                indirect(3) || indirect(6) || indirect(7);
++#elif defined(ARCH_CPU_ARM64)
++        const uint32_t insn = static_cast<uint32_t>(code[-4]) |
++                              static_cast<uint32_t>(code[-3]) << 8 |
++                              static_cast<uint32_t>(code[-2]) << 16 |
++                              static_cast<uint32_t>(code[-1]) << 24;
++        // bl, blr
++        const bool after_call = (insn & 0xfc000000u) == 0x94000000u ||
++                                (insn & 0xfffffc1fu) == 0xd63f0000u;
++#else
++        const bool after_call = true;
++#endif
++        if (after_call)
++          trace[count++] = reinterpret_cast<const void*>(value);
++      }
++    }
++    if (DebugBase)
++      CloseLibrary(DebugBase);
++  }
++  return count;
 +}
 +
 +void StackTrace::PrintMessageWithPrefix(cstring_view prefix_string,
@@ -9731,7 +9797,7 @@ index c68f41832c9036256d5a57364e6680f0d2cb664a..f7007be55bca18af66491a8419b1aab2
  }  // namespace base
 diff --git a/base/native_library_aros.cc b/base/native_library_aros.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..3e15d3d13e52937dc7d680df60a022b922d8eb14
+index 0000000000000000000000000000000000000000..b2d807afcac3107cdb7208c3d341337635b8bdb0
 --- /dev/null
 +++ b/base/native_library_aros.cc
 @@ -0,0 +1,571 @@
@@ -9771,7 +9837,7 @@ index 0000000000000000000000000000000000000000..3e15d3d13e52937dc7d680df60a022b9
 +// maps the object into exec memory and resolves it against a glibc-ABI
 +// shim, so a Linux shared object such as the Widevine CDM runs on native
 +// AROS where there is no host dynamic linker.
-+#if defined(ARCH_CPU_X86_64)
++#if defined(ARCH_CPU_X86_64) || defined(ARCH_CPU_ARM64)
 +#include <linuxso.h>
 +#endif
 +
@@ -10118,7 +10184,7 @@ index 0000000000000000000000000000000000000000..3e15d3d13e52937dc7d680df60a022b9
 +    trace.Value("host_loader_available", HostLibBase != nullptr);
 +    if (!HostLibBase || getenv("AROS_LINUXSO")) {
 +      aros::WidevineDebugScope loader_trace("native.linuxso.open");
-+#if defined(ARCH_CPU_X86_64)
++#if defined(ARCH_CPU_X86_64) || defined(ARCH_CPU_ARM64)
 +      char reason[512] = {};
 +      struct LinuxSO* so =
 +          linuxso_open(library_path.value().c_str(), reason, sizeof(reason));
@@ -10233,7 +10299,7 @@ index 0000000000000000000000000000000000000000..3e15d3d13e52937dc7d680df60a022b9
 +    if (HostLibBase)
 +      HostLib_Close(aros_library->handle, nullptr);
 +  } else if (aros_library->kind == ArosNativeLibraryKind::kLinuxSharedObject) {
-+#if defined(ARCH_CPU_X86_64)
++#if defined(ARCH_CPU_X86_64) || defined(ARCH_CPU_ARM64)
 +    linuxso_close(static_cast<struct LinuxSO*>(aros_library->handle));
 +#endif
 +  } else if (aros_library->kind == ArosNativeLibraryKind::kLoadSegModule) {
@@ -10268,7 +10334,7 @@ index 0000000000000000000000000000000000000000..3e15d3d13e52937dc7d680df60a022b9
 +  }
 +
 +  if (aros_library->kind == ArosNativeLibraryKind::kLinuxSharedObject) {
-+#if defined(ARCH_CPU_X86_64)
++#if defined(ARCH_CPU_X86_64) || defined(ARCH_CPU_ARM64)
 +    void* result =
 +        linuxso_sym(static_cast<struct LinuxSO*>(aros_library->handle), name);
 +#else
@@ -38883,6 +38949,30 @@ index 86dbfe3884b355f458943bd36a24b20de5d4053d..2cadad36eb9ba6cb33bab0128d182ee3
        request_sources_map_;
  
    // Sequence of requests from pending queue will be marked as validated, when
+diff --git a/components/persistent_cache/sqlite/sqlite_backend_impl.cc b/components/persistent_cache/sqlite/sqlite_backend_impl.cc
+index c4951e78668f59dcfd89605bee3580d2621ddcaa..7b9033811b282637c605a5ee4e5a661d4bf95bda 100644
+--- a/components/persistent_cache/sqlite/sqlite_backend_impl.cc
++++ b/components/persistent_cache/sqlite/sqlite_backend_impl.cc
+@@ -15,6 +15,8 @@
+ #include "base/check_op.h"
+ #include "base/containers/span.h"
+ #include "base/functional/bind.h"
++#include "build/build_config.h"
++#include "base/logging.h"
+ #include "base/memory/ptr_util.h"
+ #include "base/memory/ref_counted_memory.h"
+ #include "base/memory/scoped_refptr.h"
+@@ -364,6 +366,10 @@ TransactionError SqliteBackendImpl::TranslateError(int error_code) {
+     case SQLITE_CORRUPT:
+     case SQLITE_IOERR:
+     case SQLITE_NOTADB:
++#if BUILDFLAG(IS_AROS)
++      LOG(ERROR) << "[Chromium:AROS:PersistentCache] permanent sqlite error code="
++                 << error_code << " primary=" << (error_code & 0xFF);
++#endif
+       // The underlying file cannot be trusted. The best course of action is for
+       // the owner to close the connection and delete the underlying files.
+       return TransactionError::kPermanent;
 diff --git a/components/policy/BUILD.gn b/components/policy/BUILD.gn
 index f724bf914a934de95d71eda0c17cc475b51a2eae..8d9bee4da75693d32ca8c99b87690382d5e1acae 100644
 --- a/components/policy/BUILD.gn
@@ -40374,14 +40464,15 @@ index b137139d3719cc4f257842883f310724ba073da9..2c9fa5c545ad93f830ef6dad051d1443
  }
  
 diff --git a/components/sqlite_vfs/sandboxed_file.cc b/components/sqlite_vfs/sandboxed_file.cc
-index db1c883aa542a780dd879e2717fbcc4c4bb09819..01550ae6bb584ca8262cbfdc919147c994dcc687 100644
+index db1c883aa542a780dd879e2717fbcc4c4bb09819..353bd76478bdaf0621aded20ec13c8b3178036c1 100644
 --- a/components/sqlite_vfs/sandboxed_file.cc
 +++ b/components/sqlite_vfs/sandboxed_file.cc
-@@ -21,6 +21,15 @@
+@@ -21,6 +21,16 @@
  #include "components/sqlite_vfs/metrics_util.h"
  #include "third_party/sqlite/sqlite3.h"
  
 +#if BUILDFLAG(IS_AROS)
++#include <errno.h>
 +#include "base/logging.h"
 +extern "C" {
 +void* chromiumArosLockOpenFile(int fd);
@@ -40393,7 +40484,7 @@ index db1c883aa542a780dd879e2717fbcc4c4bb09819..01550ae6bb584ca8262cbfdc919147c9
  namespace sqlite_vfs {
  
  SandboxedFile::SandboxedFile(Client client,
-@@ -48,7 +57,12 @@ SandboxedFile::SandboxedFile(Client client,
+@@ -48,7 +58,12 @@ SandboxedFile::SandboxedFile(Client client,
    }
  }
  
@@ -40407,7 +40498,62 @@ index db1c883aa542a780dd879e2717fbcc4c4bb09819..01550ae6bb584ca8262cbfdc919147c9
  
  base::File SandboxedFile::TakeUnderlyingFile(FileType file_type) {
    CHECK_EQ(file_type, file_type_);
-@@ -435,7 +449,25 @@ int SandboxedFile::Unfetch(sqlite3_int64 offset, void* fetch_result) {
+@@ -117,6 +132,10 @@ int SandboxedFile::Read(void* buffer, int size, sqlite3_int64 offset) {
+   CHECK(IsValid());
+   std::optional<size_t> bytes_read = opened_file_.Read(offset, data);
+   if (!bytes_read.has_value()) {
++#if BUILDFLAG(IS_AROS)
++    LOG(ERROR) << "[Chromium:AROS:CacheVfs] read failed offset=" << offset << " size=" << size
++               << " errno=" << errno << " file_error=" << static_cast<int>(base::File::GetLastFileError());
++#endif
+     return SQLITE_IOERR_READ;
+   }
+ 
+@@ -145,6 +164,10 @@ int SandboxedFile::Write(const void* buffer, int size, sqlite3_int64 offset) {
+     return SQLITE_OK;
+   }
+ 
++#if BUILDFLAG(IS_AROS)
++  LOG(ERROR) << "[Chromium:AROS:CacheVfs] write failed offset=" << offset << " size=" << size
++             << " errno=" << errno << " file_error=" << static_cast<int>(base::File::GetLastFileError());
++#endif
+   // Distinguish disk full from general I/O errors.
+   return base::File::GetLastFileError() ==
+                  base::File::Error::FILE_ERROR_NO_SPACE
+@@ -155,6 +178,10 @@ int SandboxedFile::Write(const void* buffer, int size, sqlite3_int64 offset) {
+ int SandboxedFile::Truncate(sqlite3_int64 size) {
+   CHECK(IsValid());
+   if (!opened_file_.SetLength(size)) {
++#if BUILDFLAG(IS_AROS)
++    LOG(ERROR) << "[Chromium:AROS:CacheVfs] truncate failed offset=" << size << " size=" << 0
++               << " errno=" << errno << " file_error=" << static_cast<int>(base::File::GetLastFileError());
++#endif
+     return SQLITE_IOERR_TRUNCATE;
+   }
+   return SQLITE_OK;
+@@ -163,6 +190,10 @@ int SandboxedFile::Truncate(sqlite3_int64 size) {
+ int SandboxedFile::Sync(int flags) {
+   CHECK(IsValid());
+   if (!opened_file_.Flush()) {
++#if BUILDFLAG(IS_AROS)
++    LOG(ERROR) << "[Chromium:AROS:CacheVfs] flush failed offset=" << 0 << " size=" << 0
++               << " errno=" << errno << " file_error=" << static_cast<int>(base::File::GetLastFileError());
++#endif
+     return SQLITE_IOERR_FSYNC;
+   }
+   return SQLITE_OK;
+@@ -172,6 +203,10 @@ int SandboxedFile::FileSize(sqlite3_int64* result_size) {
+   CHECK(IsValid());
+   int64_t length = opened_file_.GetLength();
+   if (length < 0) {
++#if BUILDFLAG(IS_AROS)
++    LOG(ERROR) << "[Chromium:AROS:CacheVfs] length failed offset=" << 0 << " size=" << 0
++               << " errno=" << errno << " file_error=" << static_cast<int>(base::File::GetLastFileError());
++#endif
+     return SQLITE_IOERR_FSTAT;
+   }
+ 
+@@ -435,7 +470,25 @@ int SandboxedFile::Unfetch(sqlite3_int64 offset, void* fetch_result) {
  
  bool SandboxedFile::AcquireSingleConnectionlock() {
    CHECK(underlying_file_.IsValid());
@@ -40433,7 +40579,7 @@ index db1c883aa542a780dd879e2717fbcc4c4bb09819..01550ae6bb584ca8262cbfdc919147c9
    base::UmaHistogramExactLinear(GetHistogramName(client_, "LockResult"), -error,
                                  -base::File::FILE_ERROR_MAX);
    return error == base::File::FILE_OK;
-@@ -443,7 +475,12 @@ bool SandboxedFile::AcquireSingleConnectionlock() {
+@@ -443,7 +496,12 @@ bool SandboxedFile::AcquireSingleConnectionlock() {
  
  void SandboxedFile::ReleaseSingleConnectionlock() {
    CHECK(underlying_file_.IsValid());

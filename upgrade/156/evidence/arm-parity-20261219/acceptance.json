@@ -1,0 +1,67 @@
+{
+  "job": "JOB-0254",
+  "overall": "SOURCE_BUILD_AND_NATIVE_FIXTURE_PASS_HARDWARE_AND_BROADER_WORKFLOWS_OPEN",
+  "checks": [
+    {
+      "area": "CEF feature configuration",
+      "status": "PASS",
+      "evidence": "cef-configuration-final.json"
+    },
+    {
+      "area": "V8 language/runtime configuration",
+      "status": "PASS",
+      "evidence": "v8-configuration-final.json"
+    },
+    {
+      "area": "Fresh committed ARM engine build",
+      "status": "PASS",
+      "evidence": "build-result.json"
+    },
+    {
+      "area": "AArch64 native shared-object loader",
+      "status": "PASS",
+      "evidence": "loader-vm9/result.json",
+      "qualification": "Twelve native AROS QEMU fixture cases; bounded ABI coverage"
+    },
+    {
+      "area": "Reject old kernel before guest execution",
+      "status": "PASS",
+      "evidence": "loader-vm-old-kernel/result.json"
+    },
+    {
+      "area": "x86-64 loader build regression",
+      "status": "PASS",
+      "evidence": "loader/build-x64/result.json",
+      "qualification": "Compile and link only"
+    },
+    {
+      "area": "Chromium loader integration build",
+      "status": "PASS",
+      "evidence": "integration-build-result.json"
+    },
+    {
+      "area": "Native browser feature checks",
+      "status": "PASS",
+      "evidence": "browser-result5.json",
+      "qualification": "All 11 checks pass using default native Vulkan, including WebGL1/2 pixels and H264/AAC play/seek/replay. Forced software control passes nine checks and reports unavailable WebGL contexts."
+    },
+    {
+      "area": "Physical ARM GPU, audio and networking",
+      "status": "UNQUALIFIED",
+      "reason": "Private QEMU fixture has no physical ARM GPU, audio device or network path"
+    },
+    {
+      "area": "PDF, printing, extensions, clipboard, capture and multi-profile workflows",
+      "status": "UNQUALIFIED",
+      "reason": "Matching configuration does not establish native workflow acceptance"
+    }
+  ],
+  "publication": {
+    "repository": "https://github.com/terminills/chromium-aros-patches.git",
+    "branch": "chromium-156-aros-cef",
+    "base": "5215d5ccee72df3996b5b7fd61e7cf4f1629fdec",
+    "snapshot_replay": "22/22 PASS",
+    "os_patch_replay": "23/23 files match",
+    "wrapper_patch_replay": "PASS"
+  }
+}

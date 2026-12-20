@@ -1,12 +1,14 @@
 # Chromium 156 AROS migration snapshot
 
-Snapshot **793** targets Chromium **156.0.8078.96 / CEF 8078**. It is in progress,
+Snapshot **2026-12-20 ARM parity** targets Chromium **156.0.8078.96 / CEF 8078**. It is in progress,
 not an RC. The repository root queues retain Chromium 124.
 
 The manifest contains patches for 22 modified repositories, including Chromium,
 CEF, V8 and FFmpeg. Each patch was replayed against its exact recorded commit in
 an independent Git index. SHA-256 values and resulting Git trees are recorded.
 Unchanged dependencies follow Chromium DEPS; CEF is an additional src/cef checkout.
+The main patch keeps upstream dependency gitlinks. Apply each dependency patch
+from this manifest; private development commit objects are not required.
 
 Apply each manifest patch in its corresponding recorded repository. Do not layer
 the Chromium 124 queues or historical Chromium delta patches over this snapshot.
@@ -21,6 +23,25 @@ for tested build identities and unresolved DRM/session failures.
 
 Only matched companion modules should be loaded. QEMU tests do not establish
 physical-device qualification or commercial streaming-service compatibility.
+
+## Changes in the 2026-12-20 ARM parity snapshot
+
+The current snapshot preserves the shared x86-64/AArch64 source and adds the
+newly committed stack-trace and cache-error diagnostics, plus ARM64 native-library
+load/close/symbol integration. All 22 patches replay against their recorded bases
+to their recorded trees. Fresh ARM CEF/V8 archives and native libraries build;
+the integrated engine contains the native loader without unresolved strong symbols.
+
+The native AArch64 loader and its kernel hook are separate
+[AROS prerequisites](../aros/aarch64-linuxso/README.md). They include the retained
+x86-64 loader prerequisites and a build check preserving x86-64 compatibility.
+Twelve native AROS QEMU loader cases pass. See the
+[current evidence and remaining gaps](../evidence/arm-parity-20261219/README.md).
+The final native ARM Vulkan run passes all 11 browser checks, including
+WebGL1/2 pixel rendering and H.264/AAC play/seek/replay. Forced-software control
+results remain separate. Physical hardware, broader browser workflows and
+release qualification remain open. The older
+snapshot results below keep their original build identities and limitations.
 
 ## Changes in snapshot 793
 

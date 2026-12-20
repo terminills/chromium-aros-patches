@@ -1,17 +1,42 @@
 {
   "status": "in-progress, not release-ready",
   "chromium_version": "156.0.8078.96",
-  "recorded_utc": "2026-11-30T00:24:26.376054+00:00",
-  "validation": "Source793, the tree of engine build 792. x64 archive and native link pass. Native x64 QEMU runs (2 cores, 8 GiB, software rendering): on build 789 (same code range and task-name changes) 17 sites in one boot with no fault; on build 792 an 8-site pass with no fault, then a second 17-site pass in the same boot with ONE fault, unexplained: illegal address in memcmp on the browser IO thread, called while content::CookieAccessDetails::operator= destroyed a cookie list, during the YouTube page; seen once in about 25 site visits. With the larger code range a signed-in set of Netflix, Prime Video, WhatsApp Web, Gmail and claude.ai stayed up on 8 cores / 16 GiB where build 786 had aborted in V8 code allocation. ARM not rebuilt for this snapshot. Not an RC.",
+  "recorded_utc": "2026-12-20T01:53:18.249105+00:00",
+  "validation": "All 22 repositories replay to recorded trees. Fresh AArch64 CEF/V8 archives and native engine link pass at the recorded source heads with the private ARM64 native-library adapter. Loader native QEMU tests pass 12 cases; x86_64 loader compile/link regression passes. Browser acceptance is recorded in evidence/arm-parity-20261219. Hardware feature parity and release qualification remain open.",
   "repositories": [
     {
       "path": "src",
       "base": "2ad9b7f5a86846e0b264090723a6a78964bb84c4",
       "upstream_url": "https://github.com/chromium/chromium.git",
       "patch": "src.patch",
-      "sha256": "cb95f398617691797625c5b52ef895c2f951e61f35c8248c8a344a6ca17f2f6a",
-      "applied_tree": "1cefb3bc7db22207910d720b881b2811cf6e693c",
-      "bytes": 3213909
+      "sha256": "90d3713e1205306ca74f764afa198e3f88d031d2e85918f7c5131707b3a64494",
+      "applied_tree": "e5b713ed1a14238430b0c90c25e5dd4ac4999543",
+      "bytes": 3220695,
+      "source_head": "e9c1e2448463c1192d259b4ed34b3f913c3e7d59",
+      "source_tree": "b50e01d46d5cb62f06596cab3162a6b50cad2867",
+      "gitlink_policy": "Keep upstream gitlinks; apply the exact independently replayed dependency patches from this manifest. Private development commits need not be fetched.",
+      "normalized_gitlinks": {
+        "net/third_party/quiche/src": "a1628192cf32ba40d21e0dd80f485d68c24ff87a",
+        "third_party/angle": "f10470c77e4810ece55cbe8e08469a31610e92f4",
+        "third_party/boringssl/src": "2ea3200c3a3ec176613ab7a0b9a4ffc6db846120",
+        "third_party/dawn": "8bc8ddaf2862f417b8b4e3ffc016adcc8f37ac04",
+        "third_party/depot_tools": "a07c06fe67a1a9d64ac4728df3a11c1ceb0cf73e",
+        "third_party/ffmpeg": "9db86ce5b5b454dfc96c435f9f0723012980c37f",
+        "third_party/flac": "e7108e2ed031547c3759217819a032065c820d73",
+        "third_party/google_benchmark/src": "8abf1e701fbd88c8170f48fe0558247e2e5f8e7d",
+        "third_party/icu": "c670d124c9b6aa92c0b492cf543808300e0e6103",
+        "third_party/libaom/source/libaom": "016144ea8b8b84b9cfa1c3fba56227b2d3471229",
+        "third_party/libjpeg_turbo": "640f254ad0fa03f6b1f29f89b7dd9366f2f6e533",
+        "third_party/libvpx/source/libvpx": "de61454cf81594d5927899da122fc53dcc4a846e",
+        "third_party/openscreen/src": "a515d3a249e7411fa251a27125815a06a2d73862",
+        "third_party/pdfium": "c97f02a3519c99d5969514970fd8186318cdb2b0",
+        "third_party/perfetto": "403906f4adfbf287a02e5546f8430dcc9d56b649",
+        "third_party/skia": "ea1e651d7a105f5ca327dfd65d28957957279e2e",
+        "third_party/sqlite/src": "ba8c54c83337618a9f15dd368a267e46b672fc84",
+        "third_party/tflite/src": "9edd58f895c58c3db484a9e39ab2e953baca4bca",
+        "third_party/webrtc": "19576e37870bfe5a0a910a32f98ff411f722f43a",
+        "v8": "6500240d220d9eaba51ea0012f60e926fe4b6472"
+      }
     },
     {
       "path": "net/third_party/quiche/src",
@@ -20,7 +45,9 @@
       "patch": "net--third_party--quiche--src.patch",
       "sha256": "77b10965548d705a7a0636eaa8b3085f85534914fb187ee674d26e9c0a9a3c34",
       "applied_tree": "79be38a7cf16b625ac801e000e8a45f9f2644047",
-      "bytes": 4333
+      "bytes": 4333,
+      "source_head": "596878cd774a50b17e95c7be6020c2870fe6e26d",
+      "source_tree": "79be38a7cf16b625ac801e000e8a45f9f2644047"
     },
     {
       "path": "third_party/angle",
@@ -29,7 +56,9 @@
       "patch": "third_party--angle.patch",
       "sha256": "8f76ca7917b9b8df9bd495839033d39bb2b82a52a837486fd128de3db95c220e",
       "applied_tree": "8c929f015b051a4d1195a3f81244cae33f130d55",
-      "bytes": 43681
+      "bytes": 43681,
+      "source_head": "4207d5e3f8997e48c462c55be2b8ac3cadc28b04",
+      "source_tree": "8c929f015b051a4d1195a3f81244cae33f130d55"
     },
     {
       "path": "third_party/boringssl/src",
@@ -38,7 +67,9 @@
       "patch": "third_party--boringssl--src.patch",
       "sha256": "e195a1ff664186da85925c7f2ce8e90f68689c142edd3a04406ddd35571a037a",
       "applied_tree": "d74d6d9a02467408e851d7c78b83422bfff0cf47",
-      "bytes": 1209
+      "bytes": 1209,
+      "source_head": "92d4e105309a90d1c2c5570861154c501a86b434",
+      "source_tree": "d74d6d9a02467408e851d7c78b83422bfff0cf47"
     },
     {
       "path": "third_party/dawn",
@@ -47,7 +78,9 @@
       "patch": "third_party--dawn.patch",
       "sha256": "4362e5bd19ae1f2de9a132332e49b7d8b5c050db56e273cce53e45c65f1ea178",
       "applied_tree": "3df7d5d1d3e7cb4b42bb07658f7c38d420d93b2e",
-      "bytes": 16566
+      "bytes": 16566,
+      "source_head": "1c4ea29697ea1f23e111042ccaf10f29fbbd8700",
+      "source_tree": "3df7d5d1d3e7cb4b42bb07658f7c38d420d93b2e"
     },
     {
       "path": "third_party/depot_tools",
@@ -56,7 +89,9 @@
       "patch": "third_party--depot_tools.patch",
       "sha256": "44946c8610d1abb4b37d43599025fffb649fa6514eaba7cf3c3295ec034a880e",
       "applied_tree": "6e71667730162b7e65cbf3a820d7189e877b830c",
-      "bytes": 1786
+      "bytes": 1786,
+      "source_head": "20bea9f420073c847048f47f8e6494241ae46cdc",
+      "source_tree": "6e71667730162b7e65cbf3a820d7189e877b830c"
     },
     {
       "path": "third_party/flac",
@@ -65,7 +100,9 @@
       "patch": "third_party--flac.patch",
       "sha256": "a9f700289a88ff8b50f409ee91fa26bb7e2ebc5259f962fc58f922c098c92664",
       "applied_tree": "97e86847d39ba5680fc949458ff596695c55ce3b",
-      "bytes": 1591
+      "bytes": 1591,
+      "source_head": "c8633b47052c163f37b0d18fdb423a4b9bda8494",
+      "source_tree": "97e86847d39ba5680fc949458ff596695c55ce3b"
     },
     {
       "path": "third_party/google_benchmark/src",
@@ -74,7 +111,9 @@
       "patch": "third_party--google_benchmark--src.patch",
       "sha256": "170b6e3184ff0c3184a5a5f3d1d0cd991dea52fa3d8b512c9388d8792d1a9e67",
       "applied_tree": "271cc409bd9d3cf16e48b2ead6beace68454b8d9",
-      "bytes": 544
+      "bytes": 544,
+      "source_head": "e3eb1a680b37703770ef11d71a6711d276257050",
+      "source_tree": "271cc409bd9d3cf16e48b2ead6beace68454b8d9"
     },
     {
       "path": "third_party/icu",
@@ -83,7 +122,9 @@
       "patch": "third_party--icu.patch",
       "sha256": "81c3bdf64b1680039e83df2a5e512716f55926cf9f90ab070f55f09bcc8eeb73",
       "applied_tree": "898f65d89f37868486e47e054be139cb406cf0d9",
-      "bytes": 368
+      "bytes": 368,
+      "source_head": "38476ea0d026d8535244e31d7ee5dd79a5bebc17",
+      "source_tree": "898f65d89f37868486e47e054be139cb406cf0d9"
     },
     {
       "path": "third_party/libaom/source/libaom",
@@ -92,7 +133,9 @@
       "patch": "third_party--libaom--source--libaom.patch",
       "sha256": "cfa68cd8305e6d18f9f5ae57ac7957d2c236e8e313de7e514aa4aa0f0c27bbde",
       "applied_tree": "8403a1b9564cd911eb0bb6d17d6182429e99b1a5",
-      "bytes": 926
+      "bytes": 926,
+      "source_head": "40091bb36e56a6cac6d7496006329bdf76f05b52",
+      "source_tree": "8403a1b9564cd911eb0bb6d17d6182429e99b1a5"
     },
     {
       "path": "third_party/libjpeg_turbo",
@@ -101,7 +144,9 @@
       "patch": "third_party--libjpeg_turbo.patch",
       "sha256": "22d5db458e22085dd80107d7b9a6e90f955bd04cdaaffd37ac694529087b6d69",
       "applied_tree": "1159f2fbeaef049447069f242d32f394e930c71c",
-      "bytes": 499
+      "bytes": 499,
+      "source_head": "cb407acec33e84add1349c53620c14a4d384def9",
+      "source_tree": "1159f2fbeaef049447069f242d32f394e930c71c"
     },
     {
       "path": "third_party/libvpx/source/libvpx",
@@ -110,7 +155,9 @@
       "patch": "third_party--libvpx--source--libvpx.patch",
       "sha256": "7341c41d591edbfdeb5852e375ac74ecf39a7721a109e64382e29f871a3174de",
       "applied_tree": "6b2a5b223c27f73794540112a096cc2ea198c12f",
-      "bytes": 839
+      "bytes": 839,
+      "source_head": "dc488012d04e32fb42481e03f8728f5c45d9e616",
+      "source_tree": "6b2a5b223c27f73794540112a096cc2ea198c12f"
     },
     {
       "path": "third_party/openscreen/src",
@@ -119,7 +166,9 @@
       "patch": "third_party--openscreen--src.patch",
       "sha256": "a6256217a60e5f159c8a838ff6582bfab9b8035812d37ed8d3f2d2d2b9fe7386",
       "applied_tree": "5792209453037da4bd48d21111bd3dac25005c85",
-      "bytes": 1986
+      "bytes": 1986,
+      "source_head": "795f564e9da3d682618b1dec06d65cb0bbc90130",
+      "source_tree": "5792209453037da4bd48d21111bd3dac25005c85"
     },
     {
       "path": "third_party/pdfium",
@@ -128,7 +177,9 @@
       "patch": "third_party--pdfium.patch",
       "sha256": "22e2f1dcddbe770b5a59b14c8ba4b32cfa15c31957ac10da7feccbdaa3e304a8",
       "applied_tree": "dfc5f9361467c56b4353c229ce4b90518f4ee7ec",
-      "bytes": 3741
+      "bytes": 3741,
+      "source_head": "dc65c902f66e342c976331e29d0a582b191a0327",
+      "source_tree": "dfc5f9361467c56b4353c229ce4b90518f4ee7ec"
     },
     {
       "path": "third_party/perfetto",
@@ -137,7 +188,9 @@
       "patch": "third_party--perfetto.patch",
       "sha256": "cdf82212d26563cb405e6b093da72444721764a981022389b4a9e0771751e931",
       "applied_tree": "6db21a3fb1616daf23f52643e3ed280bb3178c31",
-      "bytes": 28559
+      "bytes": 28559,
+      "source_head": "f1d124c077e2cbe809acafee3b4b4a255b433c34",
+      "source_tree": "6db21a3fb1616daf23f52643e3ed280bb3178c31"
     },
     {
       "path": "third_party/skia",
@@ -146,7 +199,9 @@
       "patch": "third_party--skia.patch",
       "sha256": "b7432c0f2ba3e6e5afad61a623365626f97721ac62a339eda70ec43ea8918f44",
       "applied_tree": "ff598d22db3296adb2cf2db90bc4b654f2a272e2",
-      "bytes": 8800
+      "bytes": 8800,
+      "source_head": "5b5bea24e7eaeefc811912f8f3f6b219b61e61f5",
+      "source_tree": "ff598d22db3296adb2cf2db90bc4b654f2a272e2"
     },
     {
       "path": "third_party/sqlite/src",
@@ -155,7 +210,9 @@
       "patch": "third_party--sqlite--src.patch",
       "sha256": "26adadeb0e7815a00e41982db8431f735160ec695e2dd9c1441eca0dcdb1f7c8",
       "applied_tree": "cacf6ce74820327da47d28c0b684ac5e3342c8ea",
-      "bytes": 8647
+      "bytes": 8647,
+      "source_head": "e9e6363a54350a2d0ebcd7268a55658c0cbb92c2",
+      "source_tree": "cacf6ce74820327da47d28c0b684ac5e3342c8ea"
     },
     {
       "path": "third_party/tflite/src",
@@ -164,7 +221,9 @@
       "patch": "third_party--tflite--src.patch",
       "sha256": "f969155e0fa027074821d4e528e1de31ec575fba1b0950f9a5e4225d5c66e756",
       "applied_tree": "cf8c05516e045856b3102e5fd5fd3f96226bfffe",
-      "bytes": 5965
+      "bytes": 5965,
+      "source_head": "f755b2b32f275786405d3937acf2c383d72f9886",
+      "source_tree": "cf8c05516e045856b3102e5fd5fd3f96226bfffe"
     },
     {
       "path": "third_party/webrtc",
@@ -173,7 +232,9 @@
       "patch": "third_party--webrtc.patch",
       "sha256": "7e189de3d30956d5d01c20a10f1ab4668cf2f68424c68b719de90f6aaa657450",
       "applied_tree": "0ee2fe4512bf77cc143d9409827cbbff7a74acfd",
-      "bytes": 32745
+      "bytes": 32745,
+      "source_head": "afd33476828ea560a561e5fcc41d1703bc977cc9",
+      "source_tree": "0ee2fe4512bf77cc143d9409827cbbff7a74acfd"
     },
     {
       "path": "v8",
@@ -182,7 +243,9 @@
       "patch": "v8.patch",
       "sha256": "a80caa4b81ea244ca9c70f406a8e880c5e4290f18bfe185603ca5eaf219af6ce",
       "applied_tree": "a0dedac43a61d4e60f3ea2aeca3a810685c6c9de",
-      "bytes": 84309
+      "bytes": 84309,
+      "source_head": "baccf8cd31af4c7e8483b940895b9c942ee7f595",
+      "source_tree": "a0dedac43a61d4e60f3ea2aeca3a810685c6c9de"
     },
     {
       "path": "cef",
@@ -191,7 +254,9 @@
       "patch": "cef.patch",
       "sha256": "fc5f37ed883b8ecf1aff20177cd88672a6b257fb85af2804d56ecd4dcf5015ae",
       "applied_tree": "d1b9c7aa9f1ee24b13d9bfd2145cfd0f80e21326",
-      "bytes": 63998
+      "bytes": 63998,
+      "source_head": "71ff28ca28ea8caadb91ba4bb2c83802663c8674",
+      "source_tree": "d1b9c7aa9f1ee24b13d9bfd2145cfd0f80e21326"
     },
     {
       "path": "third_party/ffmpeg",
@@ -200,7 +265,11 @@
       "patch": "third_party--ffmpeg.patch",
       "sha256": "3e8bff800d1e9b0323a67ff6ef79229ca491e7af94730099853814338f81ea34",
       "applied_tree": "4d61d1801d93c6f9fe64326f1a2daca9e28bc53b",
-      "bytes": 656505
+      "bytes": 656505,
+      "source_head": "b09928e433db7e19478072171897ad9373b9369c",
+      "source_tree": "4d61d1801d93c6f9fe64326f1a2daca9e28bc53b"
     }
-  ]
+  ],
+  "snapshot": "2026-12-20-arm-parity",
+  "prior_validation_source793": "Source793, the tree of engine build 792. x64 archive and native link pass. Native x64 QEMU runs (2 cores, 8 GiB, software rendering): on build 789 (same code range and task-name changes) 17 sites in one boot with no fault; on build 792 an 8-site pass with no fault, then a second 17-site pass in the same boot with ONE fault, unexplained: illegal address in memcmp on the browser IO thread, called while content::CookieAccessDetails::operator= destroyed a cookie list, during the YouTube page; seen once in about 25 site visits. With the larger code range a signed-in set of Netflix, Prime Video, WhatsApp Web, Gmail and claude.ai stayed up on 8 cores / 16 GiB where build 786 had aborted in V8 code allocation. ARM not rebuilt for this snapshot. Not an RC."
 }

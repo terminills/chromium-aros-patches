@@ -1,0 +1,134 @@
+{
+  "command": [
+    "@JOB_WORKSPACE@/arm-runtime/qemu-package/matching/usr/bin/qemu-system-aarch64",
+    "-name",
+    "job0254-loader-vm9",
+    "-M",
+    "raspi4b",
+    "-m",
+    "2G",
+    "-smp",
+    "4",
+    "-kernel",
+    "@WORK@/loader-vm9/aros-aarch64-raspi.img",
+    "-initrd",
+    "@WORK@/loader-vm9/aros-aarch64-bsp.rom",
+    "-dtb",
+    "@WORK@/loader-vm9/bcm2711-rpi-4-b.dtb",
+    "-drive",
+    "file=@WORK@/loader-vm9/aros-sd.img,if=sd,format=raw",
+    "-display",
+    "none",
+    "-serial",
+    "file:@WORK@/loader-vm9/serial.log",
+    "-qmp",
+    "unix:@WORK@/loader-vm9/qmp.sock,server=on,wait=off",
+    "-device",
+    "usb-kbd",
+    "-device",
+    "usb-mouse",
+    "-no-reboot",
+    "-serial",
+    "file:@WORK@/loader-vm9/aux-serial.log",
+    "-no-shutdown",
+    "-daemonize",
+    "-pidfile",
+    "@WORK@/loader-vm9/qemu.pid",
+    "-S"
+  ],
+  "cases": [
+    [
+      "gnu",
+      "LinuxSOProbe",
+      "gnu.so",
+      null
+    ],
+    [
+      "sysv",
+      "LinuxSOProbe",
+      "sysv.so",
+      null
+    ],
+    [
+      "traditional",
+      "LinuxSOProbe",
+      "traditional.so",
+      null
+    ],
+    [
+      "raw",
+      "LinuxSOProbe",
+      "raw.so",
+      null
+    ],
+    [
+      "entropy",
+      "LinuxSOProbe",
+      "entropy.so",
+      null
+    ],
+    [
+      "concurrent-raw",
+      "LinuxSOConcurrent",
+      "raw.so",
+      "20"
+    ],
+    [
+      "concurrent-tls",
+      "LinuxSOConcurrent",
+      "tls-only.so",
+      "1"
+    ],
+    [
+      "bad-machine",
+      "LinuxSOReject",
+      "bad-machine.so",
+      "ET_DYN"
+    ],
+    [
+      "missing",
+      "LinuxSOReject",
+      "missing.so",
+      "intentionally_missing_symbol"
+    ],
+    [
+      "bad-reloc",
+      "LinuxSOReject",
+      "bad-reloc.so",
+      "initial-exec-TLS"
+    ],
+    [
+      "bad-bounds",
+      "LinuxSOReject",
+      "bad-bounds.so",
+      "relocation-bounds"
+    ],
+    [
+      "bad-relaent",
+      "LinuxSOReject",
+      "bad-relaent.so",
+      "invalid dynamic"
+    ]
+  ],
+  "tests": {
+    "traditional.so": "c90f891a0e773b160e0a51d6c9a892a3a4eb1cd7fde290b56b6bf0767ad8c2da",
+    "bad-bounds.so": "f4d16a2cc9d423b79d941d8c763fb48144100d5dea46b68c150d89564201af63",
+    "LinuxSOReject": "cf01abbe4955f0f27cf09331c257e31082b0a9d3e042162b8422fcadb0ff48c0",
+    "sysv.so": "82b9621174fd4a255370f1769c211ff660bca0cd728c8eadf84fd35308e494ff",
+    "gnu.so": "be692db98ce67a8f4053ba646d0fa7e8d39e8f3ca8e5a82afabad18f22723015",
+    "bad-relaent.so": "5d833e9615a388d4225ce3e347655d0977b98b7fc977cc892936dd14acea1510",
+    "raw.so": "9d1576ed5395785857cf587e3b7eaead9cea4d110fa6ca1dbc975579819b1a94",
+    "missing.so": "84fe9164fbd2cc272e54013bfd8429ac4ab871c646f773a391c01965ffb2e933",
+    "entropy.so": "8a01b088ea52104caf3473e2cabedb76de5562a5ad1755e31950b23d87366338",
+    "LinuxSOConcurrent": "8288d63d03e9abfdb48c2187b8a9e3dd955bb6db4837223a2fc0f586f3efed15",
+    "bad-machine.so": "30b5fc9ab8cb84ff628714e371bde778935942b63e151446c43c134b06ae8c3a",
+    "bad-reloc.so": "75c5dc787736829a30d2c8e3872193c122520016af6890a790c10e24020e6b6b",
+    "tls-only.so": "122e6b7079fb70d8649d84e8a635603f5262295a2dd5a4c7ce649118a4e4e36a",
+    "LinuxSOProbe": "c0d601b3ba6a7ce7b5056a9dd8264d5d51e0381e9dfbba0b3b0defc266929d6a"
+  },
+  "boot": {
+    "aros-aarch64-raspi.img": "c3b3be61f28a1ba8bcd37a6d73b877877fc51d58ad6e6adcf073a5fbd205a8c0",
+    "bcm2711-rpi-4-b.dtb": "75761b73c284e26623e4d1624bff13e67bce2ae620880efd81d6571a3739fcfb",
+    "aros-aarch64-bsp.rom": "5673e1368a8b78228739f4e8ecbeb5834e4a8abbe179e4e201ab01c135989a0b"
+  }
+}

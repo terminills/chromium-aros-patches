@@ -1,0 +1,13 @@
+diff --git a/libs/cef-blink/mmakefile.src b/libs/cef-blink/mmakefile.src
+index 8601433..7003ef5 100644
+--- a/libs/cef-blink/mmakefile.src
++++ b/libs/cef-blink/mmakefile.src
+@@ -74,7 +74,7 @@ endif
+ CEF_BLINK_USELIBS := stdc++ stdc stdcio posixc pthread m atomic \
+     debug net cybergraphics graphics intuition oop v8 vulkan EGL GL
+ 
+-ifeq ($(AROS_TARGET_CPU),x86_64)
++ifneq ($(filter $(AROS_TARGET_CPU),x86_64 aarch64),)
+ CEF_BLINK_USELIBS += linuxso
+ endif
+ 

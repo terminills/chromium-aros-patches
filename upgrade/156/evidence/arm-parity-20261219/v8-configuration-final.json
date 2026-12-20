@@ -1,0 +1,66 @@
+{
+  "configuration_parity": "PASS",
+  "runtime_parity": "NOT_ASSESSED",
+  "source_and_binary_freshness": "NOT_ASSESSED",
+  "builds": {
+    "x64": "@STAGING@/v8-624-x64",
+    "arm64": "@STAGING@/v8-624-arm64"
+  },
+  "generated_header_counts": {
+    "x64": 0,
+    "arm64": 0
+  },
+  "expected_architecture_differences": [
+    {
+      "kind": "argument",
+      "name": "aros_sysroot",
+      "x64": "@STAGING@/master623-x64-sdk",
+      "arm64": "@STAGING@/master623-arm64-sdk"
+    },
+    {
+      "kind": "argument",
+      "name": "aros_toolchain_root",
+      "x64": "@TOOLCHAIN_WORKSPACE@/master229-x64-crosstools",
+      "arm64": "@TOOLCHAIN_WORKSPACE@/master229-arm-crosstools"
+    },
+    {
+      "kind": "argument",
+      "name": "target_cpu",
+      "x64": "x64",
+      "arm64": "arm64"
+    },
+    {
+      "kind": "v8_definition",
+      "arch": "x64",
+      "definition": "-DV8_ENABLE_WASM_SIMD256_REVEC"
+    },
+    {
+      "kind": "v8_definition",
+      "arch": "x64",
+      "definition": "-DV8_SHORT_BUILTIN_CALLS"
+    },
+    {
+      "kind": "v8_definition",
+      "arch": "x64",
+      "definition": "-DV8_TARGET_ARCH_X64"
+    },
+    {
+      "kind": "v8_definition",
+      "arch": "arm64",
+      "definition": "-DV8_TARGET_ARCH_ARM64"
+    }
+  ],
+  "unexpected_differences": [],
+  "input_hashes": {
+    "x64": {
+      "args_sha256": "f91ca4391bb0c930e9ea2941b4e27012d48d37e6c8fe088b3bc5b159d1586e3e",
+      "headers": {},
+      "v8_core_ninja_sha256": "ffee7c836d6e7e7d5c84c81ce8309793d549e398d9a44bb14d5e8679e04e8b9a"
+    },
+    "arm64": {
+      "args_sha256": "ed6ce71e8bb6c4c7e8febe9f8f17c44723d651997141240856802550eb0cb6ba",
+      "headers": {},
+      "v8_core_ninja_sha256": "eba5aea647f92f50d1805082f507d5bb9495bdd964cd8b021e8f6427216acc72"
+    }
+  }
+}
