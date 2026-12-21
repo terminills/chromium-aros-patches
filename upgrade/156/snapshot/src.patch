@@ -61063,6 +61063,25 @@ index 7ab728a5bf09c35d7128e07c0cea961e3c11a5df..14fe81c65fc1d101bfea12d5a22d59ce
  }
  
  }  // namespace blink
+diff --git a/third_party/blink/renderer/build/scripts/templates/element_type_helpers.cc.tmpl b/third_party/blink/renderer/build/scripts/templates/element_type_helpers.cc.tmpl
+index de9ba6e22c0c17bc4f793bf16c6e4fb7d472c24a..c33ad802af1b052865136bf92acedbc96480a1b0 100644
+--- a/third_party/blink/renderer/build/scripts/templates/element_type_helpers.cc.tmpl
++++ b/third_party/blink/renderer/build/scripts/templates/element_type_helpers.cc.tmpl
+@@ -23,2 +23,10 @@ HTMLTypeMap CreateHTMLTypeMap() {
+   html_type_map.ReserveCapacityForSize({{tags|count}});
++#if defined(__AROS__) && defined(__aarch64__)
++  // The AROS ARM64 toolchain stores the addresses of exported reference
++  // slots in kTags. Resolve the names when the map is first built.
++  {% for tag in tags|sort(attribute='name') %}
++  html_type_map.insert(html_names::{{tag|symbol}}Tag.LocalName(),
++                       ElementType::k{{tag.js_interface}});
++  {% endfor %}
++#else
+   static const struct {
+@@ -33,2 +41,3 @@ HTMLTypeMap CreateHTMLTypeMap() {
+     html_type_map.insert(tag.name->LocalName(), tag.type);
++#endif
+   return html_type_map;
 diff --git a/third_party/blink/renderer/controller/BUILD.gn b/third_party/blink/renderer/controller/BUILD.gn
 index 0a8db62080e2e8a182467c60d1174bb40c198ec5..7c3cc3818f7b34a810247dd7a7a20185dc9cc3bf 100644
 --- a/third_party/blink/renderer/controller/BUILD.gn

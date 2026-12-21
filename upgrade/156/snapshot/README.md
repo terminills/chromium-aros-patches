@@ -24,6 +24,23 @@ for tested build identities and unresolved DRM/session failures.
 Only matched companion modules should be loaded. QEMU tests do not establish
 physical-device qualification or commercial streaming-service compatibility.
 
+## Customized built-in elements on AROS AArch64
+
+The Chromium patch includes an AArch64 fix on top of the ARM parity export.
+The manifest retains the original export date, source head and source tree
+for provenance. The patch size, SHA-256 and applied tree include the fix.
+
+On this target the generated HTML type table held addresses of reference
+slots. Blink could fault on the first lookup of a built-in tag during
+`customElements.define()`. The template now reads each tag's local name
+when it builds the map on AROS AArch64. Other targets keep the static table.
+
+Regenerate the HTML element type helpers and rebuild the engine. Open
+[the standalone test](../tests/custom-elements.html) in a fresh browser
+process. It registers and constructs customized button, video and div
+elements and checks that an unknown tag raises `NotSupportedError`.
+Expect a PASS heading and `TAGTEST PASS` on the console.
+
 ## Changes in the 2026-12-20 ARM parity snapshot
 
 The current snapshot preserves the shared x86-64/AArch64 source and adds the
