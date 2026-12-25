@@ -41,6 +41,14 @@ process. It registers and constructs customized button, video and div
 elements and checks that an unknown tag raises `NotSupportedError`.
 Expect a PASS heading and `TAGTEST PASS` on the console.
 
+## Widevine CDM registration on AROS AArch64
+
+A user-installed Widevine CDM was accepted on x86-64 only. AArch64 now takes the
+same path and looks for the module in `_platform_specific/linux_arm64`. On both
+CPUs a CDM in the browser profile is tried first, then the directory beside the
+browser resources as before. No module is distributed. The module also needs the
+[native loader](../aros/aarch64-linuxso/README.md).
+
 ## Changes in the 2026-12-20 ARM parity snapshot
 
 The current snapshot preserves the shared x86-64/AArch64 source and adds the
