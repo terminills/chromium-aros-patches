@@ -1,0 +1,36 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+
+include $(SRCDIR)/config/aros-contrib.cfg
+include $(SRCDIR)/$(CURDIR)/../../chromium.mk
+
+# The browser window, and the scripts that start the engine and then it.
+
+#MM- ports-networking-apps-chromium-tools : ports-networking-apps-chromium-tools-window \
+#MM     ports-networking-apps-chromium-tools-scripts ports-networking-apps-chromium-tools-icon \
+#MM     ports-networking-apps-chromium-tools-drawer
+
+#MM ports-networking-apps-chromium-tools-window : ports-networking-apps-chromium-libs-cef \
+#MM     ports-networking-apps-chromium-libs-v8
+
+%build_prog mmake=ports-networking-apps-chromium-tools-window \
+    progname=ChromiumWindow files=Chromium targetdir=$(CHROMIUM_DIR) \
+    cflags="$(TARGET_ISA_CFLAGS) $(TARGET_CFLAGS) $(CHROMIUM_CEF_CFLAGS)" ldflags="$(TARGET_LDFLAGS)" \
+    uselibs="cef v8 cybergraphics graphics intuition dos exec debug"
+
+SCRIPTS := $(addprefix $(CHROMIUM_DIR)/,Chromium RunHost)
+
+#MM
+ports-networking-apps-chromium-tools-scripts : $(SCRIPTS)
+
+$(CHROMIUM_DIR)/% : $(SRCDIR)/$(CURDIR)/scripts/%
+	$(Q)$(CP) $< $@
+
+%rule_makedirs dirs="$(CHROMIUM_DIR)" setuptarget="$(SCRIPTS)"
+
+%build_icons mmake=ports-networking-apps-chromium-tools-icon icons=Chromium \
+    dir=$(CHROMIUM_DIR) srcdir=$(SRCDIR)/$(CURDIR)/icons
+
+%build_icons mmake=ports-networking-apps-chromium-tools-drawer icons=Chromium \
+    dir=$(AROS_CONTRIB)/Networking srcdir=$(SRCDIR)/$(CURDIR)/icons/drawer image=../Chromium.png
+
+%common

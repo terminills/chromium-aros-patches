@@ -1,0 +1,49 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+
+include $(SRCDIR)/config/aros-contrib.cfg
+include $(SRCDIR)/$(CURDIR)/../../chromium.mk
+
+# cef-blink.library: CEF and Blink in one module, as they share C++ objects.
+# Programs use it through the C functions of cef.library.
+
+#MM ports-networking-apps-chromium-libs-cef-blink : includes linklibs linklibs-linuxso linklibs-mmal \
+#MM     development-fontconfig workbench-libs-vulkan workbench-libs-egl \
+#MM     ports-networking-apps-chromium-compat ports-networking-apps-chromium-cef-archive \
+#MM     ports-networking-apps-chromium-libs-v8 ports-networking-apps-chromium-libs-cef-blink-includes-copy
+
+INCLUDE_FILES := $(call WILDCARD, include/libraries/*.h)
+
+%copy_includes mmake=ports-networking-apps-chromium-libs-cef-blink-includes-copy \
+    path=libraries dir=include/libraries
+
+ENGINE_DIR    := $(SRCDIR)/$(CURDIR)/../v8/engine
+BUILD_DIR     := $(CHROMIUM_PORT)/build
+CEF_RUST_LIBS := $(GENDIR)/$(CURDIR)/cef-rust-libraries.rsp
+
+FILES := cef_blink_engine_bridge $(BUILD_DIR)/aros-engine-format $(ENGINE_DIR)/emutls-aros \
+    $(addprefix $(ENGINE_DIR)/rust/,aros_env_glue aros_fs_glue aros_net_glue \
+        aros_process_glue aros_sync_glue aros_thread_glue library_args)
+
+USER_INCLUDES := -I$(SRCDIR)/compiler/crt/stdc -I$(SRCDIR)/compiler/fmtprintf
+USER_LDFLAGS  := $(CHROMIUM_COMPAT) -Wl,--no-relax \
+    -Wl,--whole-archive $(CHROMIUM_CEF_LIB) -Wl,--no-whole-archive -Wl,@$(CEF_RUST_LIBS)
+USER_DEPLIBS  := $(CHROMIUM_CEF_LIB) $(CEF_RUST_LIBS) $(CHROMIUM_COMPAT) \
+    $(BUILD_DIR)/aros-aarch64-engine-link.py $(BUILD_DIR)/aros-aarch64-engine-image.py
+
+# mmal_*: FFmpeg's h264_mmal, decoding on the VideoCore of a Pi 1-4.
+# fontconfig finds FreeType and libxml2 in libcef.a.
+%build_module mmake=ports-networking-apps-chromium-libs-cef-blink \
+    modname=cef-blink modtype=library moduledir=$(AROS_DIR_CONTRIB)/Networking/Chromium \
+    files="$(FILES)" alwayscxxlink=yes stripdebug=no \
+    uselibs="c++ c++abi stdc stdcio posixc pthread m atomic debug net cybergraphics graphics intuition oop v8 vulkan EGL GL fontconfig linuxso mmal_core mmal_util mmal_vc_client bcm_host"
+
+# Link the engine to one image with veneers and pack that as the module. The
+# ELF and the map in engine-image/ resolve crash addresses.
+ports-networking-apps-chromium-libs-cef-blink_LINK := $(PYTHON) $(BUILD_DIR)/aros-aarch64-engine-link.py \
+    --lld $(CHROMIUM_LLD) --metadata-dir $(GENDIR)/$(CURDIR)/engine-image -- \
+    $(ports-networking-apps-chromium-libs-cef-blink_LINK)
+
+$(CEF_RUST_LIBS) : $(CHROMIUM_CEF_LIB) $(BUILD_DIR)/v8-rust-libraries.py
+	@NINJA=$(CHROMIUM_NINJA) $(PYTHON) $(BUILD_DIR)/v8-rust-libraries.py $(CHROMIUM_CEF_OUT) $@ obj/cef/libcef.a
+
+%common

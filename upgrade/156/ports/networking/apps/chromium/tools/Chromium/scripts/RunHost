@@ -1,0 +1,9 @@
+; SPDX-License-Identifier: MIT
+; Based on the ChromiumPreview scripts, Copyright (c) 2026 John Knipper
+; The browser engine. "SetEnv ChromiumGL 1" draws with OpenGL instead of the CPU.
+Stack 16777216
+If EXISTS ENV:ChromiumGL
+    Chromium:CEFHost RAM:Chromium --resources-dir Chromium:CEF --allow-stop --opengl --gpu-raster
+Else
+    Chromium:CEFHost RAM:Chromium --resources-dir Chromium:CEF --allow-stop --software-rendering
+EndIf

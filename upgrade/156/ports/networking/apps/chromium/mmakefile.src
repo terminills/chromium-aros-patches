@@ -1,0 +1,101 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+
+include $(SRCDIR)/config/aros-contrib.cfg
+include $(SRCDIR)/$(CURDIR)/chromium.mk
+
+# Chromium 156 with CEF 8078 as AROS libraries, see README.md.
+#
+# Not part of ports-networking: the first build fetches 32 GB and compiles
+# about 60000 files. Ask for it with "make ports-networking-apps-chromium".
+
+#MM- ports-networking-apps-chromium : ports-networking-apps-chromium-libs-v8 \
+#MM     ports-networking-apps-chromium-libs-cef-blink ports-networking-apps-chromium-libs-cef \
+#MM     ports-networking-apps-chromium-tools ports-networking-apps-chromium-data \
+#MM     workbench-libs-vulkan workbench-libs-egl kernel-debug
+
+PATCHES_COMMIT  := a6d174dad3b31063dccf291086af64584d314821
+PATCHES_DIR     := $(PORTSDIR)/chromium/chromium-aros-patches-$(PATCHES_COMMIT)/upgrade/156
+PORT_DIFF       := $(SRCDIR)/$(CURDIR)/chromium-$(CHROMIUM_VERSION)-aros.diff
+ARGS_DIR        := $(SRCDIR)/$(CURDIR)/args
+
+CHROMIUM_GN_CPU := $(AROS_TARGET_CPU)
+ifeq ($(AROS_TARGET_CPU),aarch64)
+    CHROMIUM_GN_CPU := arm64
+endif
+
+# The upstream AROS patches for Chromium, CEF and Rust's standard library.
+%fetch mmake=ports-networking-apps-chromium-fetch-patches archive=$(PATCHES_COMMIT) suffixes="tar.gz" \
+    archive_origins=https://github.com/terminills/chromium-aros-patches/archive \
+    location=$(PORTSSOURCEDIR) destination=$(PORTSDIR)/chromium
+
+#MM ports-networking-apps-chromium-fetch : ports-networking-apps-chromium-check \
+#MM     ports-networking-apps-chromium-fetch-patches
+ports-networking-apps-chromium-fetch :
+	@$(PYTHON) $(SRCDIR)/$(CURDIR)/fetch-chromium.py --root "$(CHROMIUM_ROOT)" \
+	    --patches "$(PATCHES_DIR)" --diff "$(PORT_DIFF)"
+
+# Stop before the download when the build cannot work.
+#MM
+ports-networking-apps-chromium-check :
+	@$(IF) $(TEST) "$(AROS_TOOLCHAIN)-$(AROS_TARGET_CPU)" != "llvm-aarch64" ; then \
+	    $(ECHO) "Chromium: only tested with --with-toolchain=llvm on aarch64" >&2 ; exit 1 ; fi
+	@$(IF) $(CHROMIUM_TOOLCHAIN)/bin/clang++ --target=aarch64-unknown-aros -std=c++23 -O1 -S -emit-llvm \
+	    -o - $(ARGS_DIR)/clang-p2280.cpp | grep -q 'ptr @ref }' ; then \
+	    $(ECHO) "Chromium: $(CHROMIUM_TOOLCHAIN)/bin/clang++ has the static initialiser bug of" >&2 ; \
+	    $(ECHO) "Clang 20.1.0, the browser would crash. Patch it (see README.md) or set" >&2 ; \
+	    $(ECHO) "CHROMIUM_TOOLCHAIN to a patched toolchain." >&2 ; exit 1 ; fi
+
+# $(1): v8 or cef, $(2): output directory, $(3): ninja targets.
+# args.gn only changes when its text does, or ninja starts all over. Rust's
+# bindgen refuses to run with make's TARGET in the environment.
+define chromium_engine
+	@$(MKDIR) $(2)
+	@ln -sfn $(AROS_DEVELOPER) $(CHROMIUM_SDK)
+	@( \
+	    $(ECHO) 'target_cpu = "$(CHROMIUM_GN_CPU)"' ; \
+	    $(ECHO) 'aros_toolchain_root = "$(CHROMIUM_TOOLCHAIN)"' ; \
+	    $(ECHO) 'aros_sysroot = "$(CHROMIUM_SDK)"' ; \
+	    cat $(ARGS_DIR)/common.gn $(ARGS_DIR)/$(1).gn ; \
+	) > $(2)/args.gn.new
+	@cmp -s $(2)/args.gn.new $(2)/args.gn || $(MV) $(2)/args.gn.new $(2)/args.gn
+	@$(RM) $(2)/args.gn.new
+	@$(ECHO) "Building   Chromium's $(1) archive, $(CHROMIUM_JOBS) jobs"
+	@cd $(CHROMIUM_SRC)/ && . $(CHROMIUM_ROOT)/env.sh && unset MAKEFLAGS TOP SRCDIR CURDIR TARGET && \
+	    { $(TEST) -f $(2)/build.ninja || buildtools/*/gn gen out/$(notdir $(2)) ; } && \
+	    $(CHROMIUM_NINJA) -C $(2) -j$(CHROMIUM_JOBS) $(3)
+endef
+
+CHROMIUM_LOCALES := en-US
+CHROMIUM_PAKS    := chrome_100_percent.pak chrome_200_percent.pak resources.pak icudtl.dat
+
+#MM ports-networking-apps-chromium-v8-archive : includes linklibs linklibs-linuxso \
+#MM     workbench-libs-credentials ports-networking-apps-chromium-fetch
+ports-networking-apps-chromium-v8-archive :
+	$(call chromium_engine,v8,$(CHROMIUM_V8_OUT),obj/v8/libv8_monolith.a)
+
+#MM ports-networking-apps-chromium-cef-archive : includes linklibs linklibs-linuxso linklibs-mmal \
+#MM     workbench-libs-credentials workbench-libs-vulkan workbench-libs-egl development-fontconfig \
+#MM     ports-networking-apps-chromium-fetch ports-networking-apps-chromium-v8-archive
+ports-networking-apps-chromium-cef-archive :
+	$(call chromium_engine,cef,$(CHROMIUM_CEF_OUT),obj/cef/libcef.a $(CHROMIUM_PAKS) \
+	    $(foreach l,$(CHROMIUM_LOCALES),locales/$(l).pak))
+
+#MM ports-networking-apps-chromium-data : ports-networking-apps-chromium-cef-archive
+ports-networking-apps-chromium-data :
+	@$(ECHO) "Copying    Chromium's resources and licences"
+	%mkdirs_q $(CHROMIUM_DIR)/CEF/locales $(CHROMIUM_DIR)/Notices
+	@$(CP) $(addprefix $(CHROMIUM_CEF_OUT)/,$(CHROMIUM_PAKS)) $(CHROMIUM_DIR)/CEF
+	@$(CP) $(foreach l,$(CHROMIUM_LOCALES),$(CHROMIUM_CEF_OUT)/locales/$(l).pak) $(CHROMIUM_DIR)/CEF/locales
+	@$(CP) $(SRCDIR)/$(CURDIR)/LICENSE $(CHROMIUM_DIR)/Notices/AROS.txt
+	@$(CP) $(CHROMIUM_SRC)/LICENSE $(CHROMIUM_DIR)/Notices/Chromium.txt
+	@$(CP) $(CHROMIUM_SRC)/cef/LICENSE.txt $(CHROMIUM_DIR)/Notices/CEF.txt
+	@$(CP) $(CHROMIUM_SRC)/v8/LICENSE $(CHROMIUM_DIR)/Notices/V8.txt
+	@$(CP) $(CHROMIUM_SRC)/third_party/ffmpeg/LICENSE.md $(CHROMIUM_DIR)/Notices/FFmpeg.md
+	@$(CP) $(CHROMIUM_SRC)/third_party/ffmpeg/COPYING.LGPLv2.1 $(CHROMIUM_DIR)/Notices/LGPL-2.1.txt
+
+# The archives only: the source tree is shared and stays.
+#MM
+ports-networking-apps-chromium-clean :
+	rm -rf $(CHROMIUM_V8_OUT) $(CHROMIUM_CEF_OUT) $(CHROMIUM_DIR)
+
+%common

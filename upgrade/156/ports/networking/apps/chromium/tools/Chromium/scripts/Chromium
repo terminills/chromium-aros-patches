@@ -1,0 +1,26 @@
+; SPDX-License-Identifier: MIT
+; Based on the ChromiumPreview scripts, Copyright (c) 2026 John Knipper
+; Start the browser engine if it is not running, then a window.
+FailAt 21
+Stack 16777216
+If EXISTS CEFHost
+    Assign Chromium: ""
+EndIf
+Assign >NIL: Chromium: EXISTS
+If WARN
+    Echo "Start Chromium from its own drawer"
+    Quit 20
+EndIf
+If NOT EXISTS LIBS:cef-blink.library
+    Assign LIBS: Chromium: ADD
+EndIf
+Chromium:CEFHostProbe present
+If WARN
+    Run >NIL: <NIL: Execute Chromium:RunHost
+EndIf
+Chromium:CEFHostProbe wait
+If WARN
+    Echo "The browser engine did not start"
+    Quit 20
+EndIf
+Chromium:ChromiumWindow about:blank
