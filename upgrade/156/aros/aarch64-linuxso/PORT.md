@@ -34,9 +34,11 @@ was edited.
 
 This is an ABI compatibility loader, not a complete Linux process environment.
 It resolves dependencies against its existing shim table; it does not recursively
-load arbitrary DT_NEEDED libraries. Initial-exec TLS, IFUNC resolution, and
-unsupported relocations fail explicitly. The existing eight-module TLS lifetime
-limit remains. Stop all guest callers before unloading their module. The current
+load arbitrary DT_NEEDED libraries. Initial-exec TLS and
+unsupported relocations fail explicitly. IFUNC resolution works on AArch64 since
+`0008` and still fails on x86-64. The existing eight-module TLS lifetime
+limit remains. RELR relocations and AROS paths are supported since `0004` and
+`0006`; a module loaded from an AROS path must be smaller than 2 GiB. Stop all guest callers before unloading their module. The current
 shim's syscall and libc coverage remains bounded by its implementation.
 
 This implementation does not establish any proprietary module's compatibility,

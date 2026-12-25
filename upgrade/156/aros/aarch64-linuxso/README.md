@@ -4,7 +4,18 @@ Apply `0001-existing-loader-prerequisites.patch` to the AROS tree at
 `13bed72efce401177ae8a7f21e7ee75753bbb962`, then
 `0002-aarch64-native-loader.patch`. The first patch preserves the pre-existing
 x86-64 loader work in the tested source; the second adds AArch64 and keeps
-x86-64 JUMP_SLOT semantics. The surrounding OS/SDK prerequisites described in
+x86-64 JUMP_SLOT semantics. Then apply, in this order:
+
+- `0003-strict-kernel-probe.patch`: the kernel probe must answer exactly 1.
+- `0004-dos-paths.patch`: load modules from AROS paths (`Volume:dir/file`).
+- `0005-glibc-data-symbols.patch`: `program_invocation_short_name` and
+  `__stack_chk_guard`.
+- `0006-relr-relocations.patch`: packed relative relocations (RELR).
+- `0007-glibc-calls.patch`: further glibc calls, among them
+  `dl_iterate_phdr` and the fortified variants.
+- `0008-aarch64-indirect-functions.patch`: IRELATIVE relocations on AArch64.
+
+The surrounding OS/SDK prerequisites described in
 this branch still apply. These patches do not replace a complete OS checkout.
 
 Build `linklibs-linuxso` for the selected CPU and rebuild the AArch64 kernel.
