@@ -41,6 +41,15 @@ process. It registers and constructs customized button, video and div
 elements and checks that an unknown tag raises `NotSupportedError`.
 Expect a PASS heading and `TAGTEST PASS` on the console.
 
+## Wake-ups during a zero-timeout poll
+
+`WaitSelect()` clears every signal of the mask it is given, also when it only
+polls. The AROS message pump polled with its own wake-up signal in the mask
+after `DoWork()`. A wake-up that arrived in between was consumed, and the pump
+then slept for the delay computed before it. The poll now passes the window
+port signals only, so the wake-up stays pending for the blocking wait. The
+blocking wait itself is unchanged. The code is shared by x86-64 and AArch64.
+
 ## Changes in the 2026-12-20 ARM parity snapshot
 
 The current snapshot preserves the shared x86-64/AArch64 source and adds the

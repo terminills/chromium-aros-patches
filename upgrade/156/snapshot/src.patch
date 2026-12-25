@@ -8313,10 +8313,10 @@ index bfb28d5af9a4a72e6c39b37fba92bc57106845bf..9febe6611fefd0a4b3ae931632276158
  #endif
 diff --git a/base/message_loop/message_pump_aros.cc b/base/message_loop/message_pump_aros.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..5bfb2f9bdb5b5dcf2279455dacc8bfa29bde6521
+index 0000000000000000000000000000000000000000..d08bf588107d0ded078efc6970ba1aaaaa6d5cb0
 --- /dev/null
 +++ b/base/message_loop/message_pump_aros.cc
-@@ -0,0 +1,720 @@
+@@ -0,0 +1,724 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -8879,7 +8879,11 @@ index 0000000000000000000000000000000000000000..5bfb2f9bdb5b5dcf2279455dacc8bfa2
 +    timeout_pointer = &timeout_value;
 +  }
 +
-+  uint32_t signal_mask = wakeup_mask_ | port_mask_;
++  // WaitSelect() clears every signal of the mask it is given, also when it only
++  // polls. A wake-up that arrives after DoWork() must survive the poll: Run()
++  // would otherwise block until the delay DoWork() computed before it.
++  const bool poll = !wait_indefinitely && timeout.is_zero();
++  uint32_t signal_mask = (poll ? 0 : wakeup_mask_) | port_mask_;
 +  int result = 0;
 +  if (max_socket_fd >= 0) {
 +    result = aros::SocketWaitSelect(
