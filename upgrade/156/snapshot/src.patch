@@ -71618,10 +71618,10 @@ index 0000000000000000000000000000000000000000..1df752a62b5332aa4f33aa1aae06242e
 +#endif  // UI_OZONE_PLATFORM_AROS_AROS_SURFACE_FACTORY_H_
 diff --git a/ui/ozone/platform/aros/aros_window.cc b/ui/ozone/platform/aros/aros_window.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..05966b84a5dc834a900e132ccd3fa737db14fb26
+index 0000000000000000000000000000000000000000..75491bff70ca0949b62b0004e0488ca9de2c1a00
 --- /dev/null
 +++ b/ui/ozone/platform/aros/aros_window.cc
-@@ -0,0 +1,1485 @@
+@@ -0,0 +1,1527 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -71657,6 +71657,7 @@ index 0000000000000000000000000000000000000000..05966b84a5dc834a900e132ccd3fa737
 +#include <proto/exec.h>
 +#include <proto/graphics.h>
 +#include <proto/intuition.h>
++#include <proto/keymap.h>
 +#include <proto/layers.h>
 +
 +namespace ui {
@@ -72696,7 +72697,8 @@ index 0000000000000000000000000000000000000000..05966b84a5dc834a900e132ccd3fa737
 +                                   uint16_t code,
 +                                   uint16_t qualifier,
 +                                   int16_t mouse_x,
-+                                   int16_t mouse_y) {
++                                   int16_t mouse_y,
++                                   uintptr_t previous_keys) {
 +  if (shutting_down_) {
 +    return;
 +  }
@@ -72733,7 +72735,7 @@ index 0000000000000000000000000000000000000000..05966b84a5dc834a900e132ccd3fa737
 +      DispatchMouseButton(code, qualifier, mouse_x, mouse_y);
 +      break;
 +    case IDCMP_RAWKEY:
-+      DispatchRawKey(code, qualifier, mouse_x, mouse_y);
++      DispatchRawKey(code, qualifier, mouse_x, mouse_y, previous_keys);
 +      break;
 +    default:
 +      break;
@@ -72835,7 +72837,8 @@ index 0000000000000000000000000000000000000000..05966b84a5dc834a900e132ccd3fa737
 +void ArosWindow::DispatchRawKey(uint16_t code,
 +                                uint16_t qualifier,
 +                                int16_t mouse_x,
-+                                int16_t mouse_y) {
++                                int16_t mouse_y,
++                                uintptr_t previous_keys) {
 +  const bool released = (code & IECODE_UP_PREFIX) != 0;
 +  const uint16_t raw_code = code & ~IECODE_UP_PREFIX;
 +
@@ -72907,6 +72910,45 @@ index 0000000000000000000000000000000000000000..05966b84a5dc834a900e132ccd3fa737
 +  KeyboardCode layout_key_code = key_code;
 +  if (DomCodeToUsLayoutDomKey(dom_code, flags, &dom_key, &layout_key_code)) {
 +    key_code = layout_key_code;
++  }
++
++  // DomCode describes the physical key. Get the printable character from
++  // the current AROS keymap, including Shift, Caps Lock and AltGr.
++  if (dom_key.IsCharacter() && dom_key.ToCharacter() >= 0x20 &&
++      dom_key.ToCharacter() != 0x7f) {
++    InputEvent input = {};
++    input.ie_Class = IECLASS_RAWKEY;
++    input.ie_Code = raw_code;
++    input.ie_EventAddress = reinterpret_cast<APTR>(previous_keys);
++    input.ie_Qualifier = qualifier & ~IEQUALIFIER_CONTROL;
++    UBYTE text[8] = {};
++    // Keep the keymap reference local to the event. Pulling in the
++    // automatic library opener changes CEF's resident initialization.
++    struct Library* const KeymapBase = OpenLibrary("keymap.library", 36);
++    const int count = KeymapBase
++                          ? MapRawKey(&input, reinterpret_cast<STRPTR>(text),
++                                      sizeof(text), nullptr)
++                          : -1;
++    if (KeymapBase) {
++      CloseLibrary(KeymapBase);
++    }
++    if (count == 0) {
++      // The next event carries the composition. Do not insert a US glyph.
++      dom_key = DomKey::DeadKeyFromCombiningCharacter(0);
++    } else if (count == 1 && text[0] >= 0x20 &&
++               (text[0] < 0x7f || text[0] >= 0xa0)) {
++      const bool alt_graph = (qualifier & IEQUALIFIER_RALT) ||
++          ((qualifier & IEQUALIFIER_LALT) && text[0] != dom_key.ToCharacter());
++      dom_key = DomKey::FromCharacter(text[0]);
++      if (text[0] >= 'a' && text[0] <= 'z') {
++        key_code = static_cast<KeyboardCode>(VKEY_A + text[0] - 'a');
++      } else if (text[0] >= 'A' && text[0] <= 'Z') {
++        key_code = static_cast<KeyboardCode>(VKEY_A + text[0] - 'A');
++      }
++      if (alt_graph) {
++        flags = (flags & ~EF_ALT_DOWN) | EF_ALTGR_DOWN;
++      }
++    }
 +  }
 +
 +  KeyEvent event(released ? EventType::kKeyReleased : EventType::kKeyPressed, key_code,
@@ -73109,10 +73151,10 @@ index 0000000000000000000000000000000000000000..05966b84a5dc834a900e132ccd3fa737
 +}  // namespace ui
 diff --git a/ui/ozone/platform/aros/aros_window.h b/ui/ozone/platform/aros/aros_window.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..efb6f48686c09f06f9ccde8e32602a37f3c45598
+index 0000000000000000000000000000000000000000..e2bc1bbd7dabdd25a90702532d9d42859e7b0a00
 --- /dev/null
 +++ b/ui/ozone/platform/aros/aros_window.h
-@@ -0,0 +1,179 @@
+@@ -0,0 +1,181 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -73164,7 +73206,8 @@ index 0000000000000000000000000000000000000000..efb6f48686c09f06f9ccde8e32602a37
 +                         uint16_t code,
 +                         uint16_t qualifier,
 +                         int16_t mouse_x,
-+                         int16_t mouse_y);
++                         int16_t mouse_y,
++                         uintptr_t previous_keys);
 +  bool PresentPixels(const void* pixels,
 +                     size_t row_bytes,
 +                     const gfx::Size& pixel_size,
@@ -73254,7 +73297,8 @@ index 0000000000000000000000000000000000000000..efb6f48686c09f06f9ccde8e32602a37
 +  void DispatchRawKey(uint16_t code,
 +                      uint16_t qualifier,
 +                      int16_t mouse_x,
-+                      int16_t mouse_y);
++                      int16_t mouse_y,
++                      uintptr_t previous_keys);
 +  gfx::Rect PrimaryScreenWorkArea() const;
 +
 +  raw_ptr<PlatformWindowDelegate> delegate_ = nullptr;
@@ -73294,10 +73338,10 @@ index 0000000000000000000000000000000000000000..efb6f48686c09f06f9ccde8e32602a37
 +#endif  // UI_OZONE_PLATFORM_AROS_AROS_WINDOW_H_
 diff --git a/ui/ozone/platform/aros/aros_window_manager.cc b/ui/ozone/platform/aros/aros_window_manager.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..393f53b6dd802266c7cfbeb14fc620d6d753ab30
+index 0000000000000000000000000000000000000000..380f53ea09922ee4e70c5de18e73ae7c6a91ed7d
 --- /dev/null
 +++ b/ui/ozone/platform/aros/aros_window_manager.cc
-@@ -0,0 +1,464 @@
+@@ -0,0 +1,469 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -73575,6 +73619,11 @@ index 0000000000000000000000000000000000000000..393f53b6dd802266c7cfbeb14fc620d6
 +      const uint16_t qualifier = message->Qualifier;
 +      const int16_t mouse_x = message->MouseX;
 +      const int16_t mouse_y = message->MouseY;
++      // Intuition owns the dead-key history until ReplyMsg().
++      const uintptr_t previous_keys =
++          message_class == IDCMP_RAWKEY && message->IAddress
++              ? *static_cast<const uintptr_t*>(message->IAddress)
++              : 0;
 +
 +      ArosWindow* target = nullptr;
 +      {
@@ -73588,7 +73637,7 @@ index 0000000000000000000000000000000000000000..393f53b6dd802266c7cfbeb14fc620d6
 +      ReplyMsg(reinterpret_cast<Message*>(message));
 +      if (target) {
 +        target->HandleNativeEvent(message_class, code, qualifier, mouse_x,
-+                                  mouse_y);
++                                  mouse_y, previous_keys);
 +      }
 +    }
 +  }

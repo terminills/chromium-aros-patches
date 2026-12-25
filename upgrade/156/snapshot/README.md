@@ -41,6 +41,18 @@ process. It registers and constructs customized button, video and div
 elements and checks that an unknown tag raises `NotSupportedError`.
 Expect a PASS heading and `TAGTEST PASS` on the console.
 
+## Printable characters from the active keymap
+
+Printable characters now come from the current AROS keymap through
+`MapRawKey()`, with Shift, Caps Lock, AltGr and dead keys. The DOM code still
+names the physical key, and keys without a printable character keep the
+previous path. A character at or above 0xA0 is taken as ISO-8859-1. The code is
+shared by x86-64 and AArch64.
+
+To check it, load a French keymap, open [the test page](../tests/azerty.html)
+and type `azerty@m.fréèçàê`. Expect PASS on the page and `AZERTY PASS` on the
+console.
+
 ## Changes in the 2026-12-20 ARM parity snapshot
 
 The current snapshot preserves the shared x86-64/AArch64 source and adds the
