@@ -1,0 +1,14 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+
+include $(SRCDIR)/config/aros-contrib.cfg
+
+# Two files of LLVM 20.1.0's libc++ and libc++abi that the AROS builds of
+# those leave out: floating point to_chars and __cxa_thread_atexit.
+
+#MM ports-networking-apps-chromium-compat : includes linklibs
+
+%build_linklib mmake=ports-networking-apps-chromium-compat libname=chromiumcompat \
+    cxxfiles="to_chars cxa_thread_atexit" libdir=$(GENDIR)/$(CURDIR) \
+    cxxflags="$(TARGET_CXXFLAGS) $(TARGET_ISA_CXXFLAGS) -std=c++23 -fno-pic -fno-exceptions -D_LIBCPP_BUILDING_LIBRARY -D_LIBCXXABI_BUILDING_LIBRARY -I$(SRCDIR)/$(CURDIR) -I$(SRCDIR)/$(CURDIR)/include"
+
+%common

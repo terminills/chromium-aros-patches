@@ -1,0 +1,29 @@
+diff --git a/compiler/crt/posixc/include/aros/posixc/sys/select.h b/compiler/crt/posixc/include/aros/posixc/sys/select.h
+index edcaa201c9..59d340ce5b 100644
+--- a/compiler/crt/posixc/include/aros/posixc/sys/select.h
++++ b/compiler/crt/posixc/include/aros/posixc/sys/select.h
+@@ -21,8 +21,9 @@
+ 
+ #define NBBY            8
+ 
++/* Descriptor numbers are shared by all programs (fd.library) */
+ #ifndef FD_SETSIZE
+-#define FD_SETSIZE      64
++#define FD_SETSIZE      1024
+ #endif
+ 
+ typedef signed AROS_32BIT_TYPE
+diff --git a/workbench/network/stacks/AROSTCP/bsdsocket/api/amiga_api.c b/workbench/network/stacks/AROSTCP/bsdsocket/api/amiga_api.c
+index 70cdc61386..49d736ac4d 100644
+--- a/workbench/network/stacks/AROSTCP/bsdsocket/api/amiga_api.c
++++ b/workbench/network/stacks/AROSTCP/bsdsocket/api/amiga_api.c
+@@ -492,7 +492,8 @@ AROS_LH1(struct Library *, Open,
+ #if 0 /* initialization to zero is implicit */
+     newBase->fdCallback = NULL;
+ #endif
+-    newBase->dTableSize = FD_SETSIZE;
++    /* not FD_SETSIZE: old programs use getdtablesize() with a 64 bit fd_set */
++    newBase->dTableSize = 64;
+     if((newBase->dTable =
+                 AllocMem(newBase->dTableSize * sizeof(struct socket *) +
+                          ((newBase->dTableSize - 1) / NFDBITS + 1) * sizeof(fd_mask),

@@ -5,6 +5,11 @@ contains reproducible prerequisites while the main AROS patch queue is migrated.
 It is not a finished browser or CEF binary release. The root `PINS`, `EXPORT.json`
 and patch queues still describe the retained Chromium 124 baseline.
 
+## Building from the AROS build tree
+
+[ports](ports/README.md) holds an AROS port that fetches, patches, builds and
+installs Chromium 156 for AArch64 with the AROS LLVM toolchain.
+
 ## AArch64 parity and native loader — 2026-12-20 UTC
 
 The [current snapshot](snapshot/README.md) includes the committed shared x86-64

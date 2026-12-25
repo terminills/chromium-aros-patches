@@ -1,0 +1,32 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+
+include $(SRCDIR)/config/aros-contrib.cfg
+include $(SRCDIR)/$(CURDIR)/../../chromium.mk
+
+# CEFHost runs the engine, CEFHostProbe checks on it and CEFSubprocess is the
+# child of "CEFHost --native-children".
+
+#MM- ports-networking-apps-chromium-tools : ports-networking-apps-chromium-tools-cefhost \
+#MM     ports-networking-apps-chromium-tools-cefhostprobe ports-networking-apps-chromium-tools-cefsubprocess
+
+#MM ports-networking-apps-chromium-tools-cefhost : ports-networking-apps-chromium-libs-cef \
+#MM     ports-networking-apps-chromium-libs-v8 workbench-libs-vulkan
+#MM ports-networking-apps-chromium-tools-cefhostprobe : ports-networking-apps-chromium-libs-cef
+#MM ports-networking-apps-chromium-tools-cefsubprocess : ports-networking-apps-chromium-libs-cef \
+#MM     ports-networking-apps-chromium-libs-v8
+
+CEF_CFLAGS := $(TARGET_ISA_CFLAGS) $(TARGET_CFLAGS) $(CHROMIUM_CEF_CFLAGS)
+
+%build_prog mmake=ports-networking-apps-chromium-tools-cefhost \
+    progname=CEFHost files=CEFHost targetdir=$(CHROMIUM_DIR) \
+    cflags="$(CEF_CFLAGS)" ldflags="$(TARGET_LDFLAGS)" uselibs="cef v8 vulkan dos exec debug"
+
+%build_prog mmake=ports-networking-apps-chromium-tools-cefhostprobe \
+    progname=CEFHostProbe files=CEFHostProbe targetdir=$(CHROMIUM_DIR) \
+    uselibs="cef dos exec debug"
+
+%build_prog mmake=ports-networking-apps-chromium-tools-cefsubprocess \
+    progname=CEFSubprocess files=CEFSubprocess targetdir=$(CHROMIUM_DIR) \
+    cflags="$(CEF_CFLAGS)" ldflags="$(TARGET_LDFLAGS)" uselibs="cef v8 dos exec debug"
+
+%common

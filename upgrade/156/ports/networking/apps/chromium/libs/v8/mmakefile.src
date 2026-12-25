@@ -1,0 +1,60 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+
+include $(SRCDIR)/config/aros-contrib.cfg
+include $(SRCDIR)/$(CURDIR)/../../chromium.mk
+
+# v8.library: V8 from the Chromium tree behind an AROS API. cef-blink.library
+# also finds V8's C++ functions here, through the table made from the import
+# list its archive was built with.
+
+#MM ports-networking-apps-chromium-libs-v8 : includes linklibs \
+#MM     ports-networking-apps-chromium-v8-archive ports-networking-apps-chromium-libs-v8-includes-copy
+
+INCLUDE_FILES  := $(call WILDCARD, include/*.h)
+
+%copy_includes mmake=ports-networking-apps-chromium-libs-v8-includes-copy path=libraries dir=include
+
+ENGINE_DIR     := $(SRCDIR)/$(CURDIR)/engine
+BUILD_DIR      := $(CHROMIUM_PORT)/build
+V8_RUST_LIBS   := $(GENDIR)/$(CURDIR)/v8-rust-libraries.rsp
+V8_IMPORT_LIST := $(CHROMIUM_SRC)/build/config/aros/v8_library/v8_function_imports.txt
+V8_IMPORTS     := $(GENDIR)/$(CURDIR)/v8-import-table.h
+
+FILES    := v8_init v8_platform v8_simple_eval \
+    v8allocatorinstall v8allocatorisinstalled \
+    v8ownerrangeadd v8ownerrangeremove v8ownercheckadd v8ownercheckremove \
+    v8initialize v8cleanup v8createisolate v8destroyisolate \
+    v8createcontext v8destroycontext v8eval v8compilescript v8runscript v8freescript \
+    v8getglobalobject v8setproperty v8getproperty v8callfunction v8findenginesymbol \
+    $(BUILD_DIR)/aros-engine-format \
+    $(addprefix $(ENGINE_DIR)/,emutls-aros platform-context-aros) \
+    $(addprefix $(ENGINE_DIR)/rust/,aros_env_glue aros_fs_glue aros_net_glue \
+        aros_process_glue aros_sync_glue aros_thread_glue library_args)
+CXXFILES := v8_bridge v8_allocator \
+    $(addprefix $(ENGINE_DIR)/,isolate-aros memory-aros platform-aros threading-aros \
+        v8-embedder v8-embedder-helpers v8-platform-backend)
+
+# Like the archive: no GOT relocations, which the AROS loader rejects.
+USER_CFLAGS   := -fno-pic -fno-PIE -DV8_USE_REAL_ENGINE -DV8_EXACT_IMPORT_TABLE
+USER_CXXFLAGS := -std=c++23 -fno-pic -fno-PIE -DV8_USE_REAL_ENGINE -DV8_GN_HEADER
+USER_INCLUDES := -I$(ENGINE_DIR) -I$(GENDIR)/$(CURDIR) \
+    -I$(SRCDIR)/compiler/crt/stdc -I$(SRCDIR)/compiler/fmtprintf \
+    -I$(CHROMIUM_SRC)/v8/include -I$(CHROMIUM_V8_OUT)/gen/v8/include
+USER_LDFLAGS  := -Wl,--no-relax -Wl,--whole-archive $(CHROMIUM_V8_LIB) -Wl,--no-whole-archive \
+    -Wl,@$(V8_RUST_LIBS)
+USER_DEPLIBS  := $(CHROMIUM_V8_LIB) $(V8_RUST_LIBS)
+
+%build_module mmake=ports-networking-apps-chromium-libs-v8 \
+    modname=v8 modtype=library moduledir=$(AROS_DIR_CONTRIB)/Networking/Chromium \
+    files="$(FILES)" cxxfiles="$(CXXFILES)" \
+    uselibs="c++ c++abi stdc.static stdcio posixc pthread m atomic debug"
+
+$(addprefix $(GENDIR)/$(CURDIR)/v8/v8findenginesymbol,.d .o) : $(V8_IMPORTS)
+
+$(V8_IMPORTS) : $(V8_IMPORT_LIST) $(BUILD_DIR)/v8-import-table.py
+	@$(PYTHON) $(BUILD_DIR)/v8-import-table.py $< $@
+
+$(V8_RUST_LIBS) : $(CHROMIUM_V8_LIB) $(BUILD_DIR)/v8-rust-libraries.py
+	@NINJA=$(CHROMIUM_NINJA) $(PYTHON) $(BUILD_DIR)/v8-rust-libraries.py $(CHROMIUM_V8_OUT) $@
+
+%common

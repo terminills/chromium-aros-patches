@@ -1,0 +1,22 @@
+# Copyright (C) 2026, The AROS Development Team. All rights reserved.
+
+include $(SRCDIR)/config/aros-contrib.cfg
+include $(SRCDIR)/$(CURDIR)/../../chromium.mk
+
+# cef.library: the small public library in front of cef-blink.library.
+
+#MM ports-networking-apps-chromium-libs-cef : includes linklibs \
+#MM     ports-networking-apps-chromium-libs-cef-blink ports-networking-apps-chromium-libs-cef-includes-copy
+
+INCLUDE_FILES := $(call WILDCARD, include/libraries/*.h)
+
+%copy_includes mmake=ports-networking-apps-chromium-libs-cef-includes-copy \
+    path=libraries dir=include/libraries
+
+USER_LDFLAGS := -Wl,--no-relax
+
+%build_module mmake=ports-networking-apps-chromium-libs-cef \
+    modname=cef modtype=library moduledir=$(AROS_DIR_CONTRIB)/Networking/Chromium \
+    files="cef_bridge cef_host_transport" uselibs="cef-blink debug"
+
+%common
