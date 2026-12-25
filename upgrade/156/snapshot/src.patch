@@ -35223,7 +35223,7 @@ index bc73d6fe724c9c3ce8a94a06244ba84d6c00335c..737fa4dc45a8980eb7a51fa7457dbb9b
    } else if (is_mac) {
      sources += [
 diff --git a/chrome/common/media/cdm_registration.cc b/chrome/common/media/cdm_registration.cc
-index 60a79ace428e9c9479097593165e7dec921b7f5c..1ade856de456c541163be91a5efcc807e53e04b3 100644
+index 60a79ace428e9c9479097593165e7dec921b7f5c..7be6b16cee4604f882860501571579f120cbcaef 100644
 --- a/chrome/common/media/cdm_registration.cc
 +++ b/chrome/common/media/cdm_registration.cc
 @@ -17,6 +17,9 @@
@@ -35254,12 +35254,12 @@ index 60a79ace428e9c9479097593165e7dec921b7f5c..1ade856de456c541163be91a5efcc807
 -    (BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS))
 +#if (BUILDFLAG(BUNDLE_WIDEVINE_CDM) || \
 +     BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT) || \
-+     (BUILDFLAG(IS_AROS) && defined(ARCH_CPU_X86_64))) && \
++     (BUILDFLAG(IS_AROS) && (defined(ARCH_CPU_X86_64) || defined(ARCH_CPU_ARM64)))) && \
 +    (BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_AROS))
  // Create a CdmInfo for a Widevine CDM, using |version|, |cdm_library_path|, and
  // |capability|.
  std::unique_ptr<content::CdmInfo> CreateWidevineCdmInfo(
-@@ -80,10 +84,31 @@ std::unique_ptr<content::CdmInfo> CreateWidevineCdmInfo(
+@@ -80,10 +84,34 @@ std::unique_ptr<content::CdmInfo> CreateWidevineCdmInfo(
  // CdmInfo. If not, return nullptr.
  std::unique_ptr<content::CdmInfo> CreateCdmInfoFromWidevineDirectory(
      const base::FilePath& cdm_base_path) {
@@ -35269,15 +35269,18 @@ index 60a79ace428e9c9479097593165e7dec921b7f5c..1ade856de456c541163be91a5efcc807
    // Library should be inside a platform specific directory.
 +#if BUILDFLAG(IS_AROS)
 +  // The CDM is a loadable module (lib*.so), not an exec library. It is the
-+  // Linux x64 CDM, so also accept the layout Google ships it in: a user can
-+  // then copy WidevineCdm/ from any Linux Chrome install unchanged.
++  // Linux CDM for this CPU. Also accept the matching Linux directory.
 +  auto cdm_library_path =
 +      media::GetPlatformSpecificDirectory(cdm_base_path)
 +          .Append(base::GetLoadableModuleName(kWidevineCdmLibraryName));
 +  if (!base::PathExists(cdm_library_path)) {
 +    cdm_library_path =
 +        cdm_base_path.Append(FILE_PATH_LITERAL("_platform_specific"))
++#if defined(ARCH_CPU_ARM64)
++            .Append(FILE_PATH_LITERAL("linux_arm64"))
++#else
 +            .Append(FILE_PATH_LITERAL("linux_x64"))
++#endif
 +            .Append(base::GetLoadableModuleName(kWidevineCdmLibraryName));
 +  }
 +#else
@@ -35291,7 +35294,7 @@ index 60a79ace428e9c9479097593165e7dec921b7f5c..1ade856de456c541163be91a5efcc807
    if (!base::PathExists(cdm_library_path)) {
      DLOG(ERROR) << __func__ << " no directory: " << cdm_library_path;
      return nullptr;
-@@ -92,7 +117,11 @@ std::unique_ptr<content::CdmInfo> CreateCdmInfoFromWidevineDirectory(
+@@ -92,7 +120,11 @@ std::unique_ptr<content::CdmInfo> CreateCdmInfoFromWidevineDirectory(
    // Manifest should be at the top level.
    auto manifest_path = cdm_base_path.Append(FILE_PATH_LITERAL("manifest.json"));
    media::CdmCapability capability;
@@ -35304,7 +35307,7 @@ index 60a79ace428e9c9479097593165e7dec921b7f5c..1ade856de456c541163be91a5efcc807
      DLOG(ERROR) << __func__ << " no manifest: " << manifest_path;
      return nullptr;
    }
-@@ -101,10 +130,11 @@ std::unique_ptr<content::CdmInfo> CreateCdmInfoFromWidevineDirectory(
+@@ -101,10 +133,11 @@ std::unique_ptr<content::CdmInfo> CreateCdmInfoFromWidevineDirectory(
  }
  #endif  // (BUILDFLAG(BUNDLE_WIDEVINE_CDM) ||
          // BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT)) && (BUILDFLAG(IS_LINUX) ||
@@ -35314,12 +35317,29 @@ index 60a79ace428e9c9479097593165e7dec921b7f5c..1ade856de456c541163be91a5efcc807
 -#if BUILDFLAG(BUNDLE_WIDEVINE_CDM) && \
 -    (BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS))
 +#if (BUILDFLAG(BUNDLE_WIDEVINE_CDM) || \
-+     (BUILDFLAG(IS_AROS) && defined(ARCH_CPU_X86_64))) && \
++     (BUILDFLAG(IS_AROS) && (defined(ARCH_CPU_X86_64) || defined(ARCH_CPU_ARM64)))) && \
 +    (BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_AROS))
  // On Linux/ChromeOS we have to preload the CDM since it uses the zygote
  // sandbox. On Windows and Mac, CDM registration is handled by Component
  // Update (as the CDM can be loaded only when needed).
-@@ -125,7 +155,7 @@ std::unique_ptr<content::CdmInfo> GetBundledWidevine() {
+@@ -118,6 +151,16 @@ std::unique_ptr<content::CdmInfo> GetBundledWidevine() {
+   // processes (the pre-zygote process and the browser process), so caching it
+   // as a static variable ends up with multiple copies anyways.
+   base::FilePath install_dir;
++#if BUILDFLAG(IS_AROS)
++  // The user's own copy, in the profile where Chrome for Linux also keeps the
++  // one it downloads: the package can then be replaced without losing it.
++  if (base::PathService::Get(chrome::DIR_COMPONENT_UPDATED_WIDEVINE_CDM,
++                             &install_dir)) {
++    if (auto cdm = CreateCdmInfoFromWidevineDirectory(install_dir)) {
++      return cdm;
++    }
++  }
++#endif
+   if (!base::PathService::Get(chrome::DIR_BUNDLED_WIDEVINE_CDM, &install_dir)) {
+     return nullptr;
+   }
+@@ -125,7 +168,7 @@ std::unique_ptr<content::CdmInfo> GetBundledWidevine() {
    return CreateCdmInfoFromWidevineDirectory(install_dir);
  }
  #endif  // BUILDFLAG(BUNDLE_WIDEVINE_CDM) &&
@@ -35328,7 +35348,7 @@ index 60a79ace428e9c9479097593165e7dec921b7f5c..1ade856de456c541163be91a5efcc807
  
  #if (BUILDFLAG(ENABLE_WIDEVINE_CDM_COMPONENT) && \
       (BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)))
-@@ -159,6 +189,11 @@ std::unique_ptr<content::CdmInfo> GetHintedWidevine() {
+@@ -159,6 +202,11 @@ std::unique_ptr<content::CdmInfo> GetHintedWidevine() {
          // BUILDFLAG(IS_CHROMEOS)))
  
  void AddSoftwareSecureWidevine(std::vector<content::CdmInfo>* cdms) {
@@ -35340,7 +35360,7 @@ index 60a79ace428e9c9479097593165e7dec921b7f5c..1ade856de456c541163be91a5efcc807
    DVLOG(1) << __func__;
  
  #if BUILDFLAG(IS_ANDROID)
-@@ -170,7 +205,7 @@ void AddSoftwareSecureWidevine(std::vector<content::CdmInfo>* cdms) {
+@@ -170,7 +218,7 @@ void AddSoftwareSecureWidevine(std::vector<content::CdmInfo>* cdms) {
        /*supports_sub_key_systems=*/false, kWidevineCdmDisplayName,
        kWidevineCdmType, base::FilePath());
  
@@ -35349,16 +35369,17 @@ index 60a79ace428e9c9479097593165e7dec921b7f5c..1ade856de456c541163be91a5efcc807
    // The Widevine CDM on Linux/ChromeOS needs to be registered (and loaded)
    // before the zygote is locked down. The CDM can be found from the version
    // bundled with Chrome (if BUNDLE_WIDEVINE_CDM = true) and/or the version
-@@ -197,7 +232,11 @@ void AddSoftwareSecureWidevine(std::vector<content::CdmInfo>* cdms) {
+@@ -197,7 +245,12 @@ void AddSoftwareSecureWidevine(std::vector<content::CdmInfo>* cdms) {
    // We should still use the version selected by Component Update (except for
    // case #3 above).
    std::unique_ptr<content::CdmInfo> bundled_widevine = nullptr;
 -#if BUILDFLAG(BUNDLE_WIDEVINE_CDM)
-+// Native AROS accepts a user-installed CDM beside the host executable.
++  // Native AROS accepts a user-installed CDM, in the profile or beside the
++  // browser's resources.
 +  // Discovery does not require distributing the proprietary module or enabling
-+  // a component updater. The LinuxSO loader currently supports x64 only.
++  // a component updater.
 +#if BUILDFLAG(BUNDLE_WIDEVINE_CDM) || \
-+    (BUILDFLAG(IS_AROS) && defined(ARCH_CPU_X86_64))
++    (BUILDFLAG(IS_AROS) && (defined(ARCH_CPU_X86_64) || defined(ARCH_CPU_ARM64)))
    bundled_widevine = GetBundledWidevine();
  #endif
  
