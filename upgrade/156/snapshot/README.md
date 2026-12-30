@@ -24,6 +24,23 @@ for tested build identities and unresolved DRM/session failures.
 Only matched companion modules should be loaded. QEMU tests do not establish
 physical-device qualification or commercial streaming-service compatibility.
 
+## Cast tables under GCC — 2026-12-30
+
+`cast_util::EnumTable` keeps a span of the array behind the braced list it is
+constructed from. Clang gives that array static storage. GCC builds it in the
+frame of the function that constructs the table, so each function-local static
+table in the Cast code (eight of them) pointed into a dead stack frame, and a
+lookup compared against whatever lay there. The result was an intermittent
+"illegal address" fault in `memcmp` on `Chrome_IOThread`, seen on YouTube when
+a `cast:` source URL was parsed.
+
+`enum_table.h` now copies the entries to storage that lives as long as the
+process when built with GCC, unless the table is constant-initialized.
+[The test page](../tests/cast-lookups.html) makes 600 presentation requests
+with `cast:` URLs. Open it as a `file:` URL (the Presentation API needs a
+secure context). Before the change the browser failed within the first few
+dozen requests on x86-64; with it the page reaches "CAST DONE 600".
+
 ## Changes of 2026-12-29 for the x86-64 release candidate
 
 Two patches changed; the other 20 are as before, and all 22 replay to the

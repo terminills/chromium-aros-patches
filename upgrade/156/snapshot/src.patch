@@ -38378,6 +38378,53 @@ index 9406f542f1a031307a4869e994cbce17438a55f9..1f45c455218af450d938b49b556a431f
      }
    }
    return result;
+diff --git a/components/media_router/common/providers/cast/channel/enum_table.h b/components/media_router/common/providers/cast/channel/enum_table.h
+index 3e211a5846d94d8403d9d852884a7902f1473437..5520816e9e75aaf12559076f55ccf99d7989a913 100644
+--- a/components/media_router/common/providers/cast/channel/enum_table.h
++++ b/components/media_router/common/providers/cast/channel/enum_table.h
+@@ -11,6 +11,7 @@
+ #include <optional>
+ #include <ostream>
+ #include <string_view>
++#include <type_traits>
+ 
+ #include "base/check_op.h"
+ #include "base/compiler_specific.h"
+@@ -375,8 +376,33 @@ class EnumTable {
+       RAW_PTR_EXCLUSION base::span<const Entry> data_;
+   bool is_sorted_;
+ 
++#if defined(__GNUC__) && !defined(__clang__)
++  // GCC builds the array behind a braced list on the stack of the function
++  // that constructs the table, where Clang gives it static storage. A table
++  // that is a function-local static would keep pointing into that dead frame.
++  // Keep a copy for the life of the process unless the table is itself
++  // constant-initialized.
++  static constexpr base::span<const Entry> Persist(
++      base::span<const Entry> data) {
++    if (std::is_constant_evaluated()) {
++      return data;
++    }
++    // Entries cannot be copy-constructed; they are plain data.
++    void* copy = ::operator new(data.size_bytes(),
++                                std::align_val_t(alignof(Entry)));
++    UNSAFE_BUFFERS(memcpy(copy, data.data(), data.size_bytes()));
++    return UNSAFE_BUFFERS(
++        base::span<const Entry>(static_cast<const Entry*>(copy), data.size()));
++  }
++#else
++  static constexpr base::span<const Entry> Persist(
++      base::span<const Entry> data) {
++    return data;
++  }
++#endif
++
+   constexpr EnumTable(base::span<const Entry> data, bool is_sorted)
+-      : data_(data), is_sorted_(is_sorted) {
++      : data_(Persist(data)), is_sorted_(is_sorted) {
+ #ifndef NDEBUG
+     // If the table is too large, it's probably time to update this class to do
+     // something smarter than a linear search.
 diff --git a/components/metrics/child_histogram_fetcher_impl.cc b/components/metrics/child_histogram_fetcher_impl.cc
 index e137a00c964444b05e92ae5c0c51b72414cc9345..4ce349f0d42b3aefcec4c50ff5900a250f289ae6 100644
 --- a/components/metrics/child_histogram_fetcher_impl.cc

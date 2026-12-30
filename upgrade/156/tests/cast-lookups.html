@@ -1,0 +1,23 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MIT --><meta charset="utf-8"><title>cast lookup</title>
+<style>body{font:22px sans-serif}</style>
+<p>Cast source lookups (Presentation API): <span id=n>0</span></p><pre id=o></pre>
+<script>
+const pol=["page_scoped","tab_and_origin_scoped","origin_scoped","custom_controller_scoped","bogus_value_x"];
+const caps=["video_out","audio_out","video_in","audio_in","multizone_group","video_out,audio_out","nothing"];
+const types=["WEB","ANDROID_TV","WEB,ANDROID_TV","OTHER"];
+let n=0; const o=document.getElementById("o");
+function log(s){o.textContent=(s+"\n"+o.textContent).slice(0,1500);}
+log("secure context: "+isSecureContext+", PresentationRequest: "+(typeof PresentationRequest));
+async function step(){
+  try{
+    const u="cast:233637DE?clientId="+(1000+n)+"&autoJoinPolicy="+pol[n%pol.length]+"&capabilities="+caps[n%caps.length]+"&supportedAppTypes="+types[n%types.length]+"&launchTimeout=30000";
+    const r=new PresentationRequest([u,"https://example.com/receiver"+n+".html"]);
+    const a=await Promise.race([r.getAvailability(),new Promise(z=>setTimeout(()=>z("timeout"),1500))]);
+    if(n%25==0) log(n+": "+(a&&a.value!==undefined?("availability "+a.value):a));
+  }catch(e){ if(n%25==0) log(n+": "+e.name+" "+e.message); }
+  n++; document.getElementById("n").textContent=n; document.title="CAST "+n;
+  if(n<600) setTimeout(step,20); else {document.title="CAST DONE "+n; log("done");}
+}
+step();
+</script>

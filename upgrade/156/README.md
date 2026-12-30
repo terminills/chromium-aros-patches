@@ -5,7 +5,16 @@ contains reproducible prerequisites while the main AROS patch queue is migrated.
 It is not a finished browser or CEF binary release. The root `PINS`, `EXPORT.json`
 and patch queues still describe the retained Chromium 124 baseline.
 
-## x86-64 release candidate 2 — 2026-12-30 UTC
+## x86-64 release candidate 3 — 2026-12-30 UTC
+
+`Chromium-156.0.8078.96-AROS-x86_64-rc3.zip` replaces candidate 2. It fixes an
+intermittent crash on pages that use Cast, YouTube among them (see
+[the snapshot notes](snapshot/README.md)), and includes the two changes merged
+on 30 December: printable characters from the active AROS keymap, and the
+message-pump wake-up. Run on a Ryzen 9 3950X with a Radeon RX 9060 XT: the Cast
+test page completes its 600 requests where candidate 2 failed on the 17th,
+YouTube loads, and the graphics status is unchanged (hardware accelerated).
+
 
 A binary release candidate for x86-64 is published as a pre-release of this
 repository: `Chromium-156.0.8078.96-AROS-x86_64-rc2.zip`. Its `ReadMe.txt` has
