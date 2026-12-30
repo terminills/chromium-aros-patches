@@ -5,6 +5,43 @@ contains reproducible prerequisites while the main AROS patch queue is migrated.
 It is not a finished browser or CEF binary release. The root `PINS`, `EXPORT.json`
 and patch queues still describe the retained Chromium 124 baseline.
 
+## x86-64 release candidate 1 — 2026-12-30 UTC
+
+A first binary release candidate for x86-64 is published as a pre-release of
+this repository: `Chromium-156.0.8078.96-AROS-x86_64-rc1.zip`. Its `ReadMe.txt`
+has the requirements, the installation steps and what was and was not tested.
+
+It was built against upstream AROS master `cc67f1ae45` (2026-12-29), target
+pc-x86_64 with the SMP variant, GCC 16.2.0 and binutils 2.47, from the
+[current snapshot](snapshot/README.md) and `aros-web` branch
+`chromium-156-aros-cef` at `66e2122`. Two changes make it usable on an
+unmodified master system:
+
+- **Name lookups.** The built-in DNS client is on by default on AROS. It reads
+  the name servers from AROSTCP through the existing `DnsConfigServiceAros`.
+  The system resolver failed for every lookup after the first once the browser
+  held many descriptors.
+- **Vulkan device selection.** Since the vulkan.library rework of 22 December
+  an instance created with the surface extensions has no physical devices
+  before its first surface. ANGLE chooses its device before it has a window,
+  so the browser fell back to software rendering on every card. ANGLE and the
+  CEFHost start-up check now make a surface on a one-pixel window first.
+
+From the [AROS prerequisites](evidence/master682/README.md) this build still
+uses three parts on top of master: `workbench/libs/credentials` (shipped as
+`credentials.library`), `compiler/linuxso` (the Chromium loader for an external
+CDM, linked into the engine; no CDM is shipped) and the `tools/collect-aros`
+changes, which are needed to link the engine. The ROM, FAT and ARM parts of
+that patch were not used.
+
+Tested: Ryzen 9 3950X with a Radeon RX 9060 XT (RADV, Mesa 26.3) on AROS master
+of 22 December, where `chrome://gpu` reports compositing, canvas, WebGL and
+video decode as hardware accelerated and `get.webgl.org` draws; and QEMU
+without a hardware Vulkan driver, where the browser falls back to software
+rendering and loads pages over HTTP and HTTPS. Not tested with this build:
+NVIDIA and Intel cards, video and audio playback, long sessions. AArch64 was
+not rebuilt.
+
 ## AArch64 parity and native loader — 2026-12-20 UTC
 
 The [current snapshot](snapshot/README.md) includes the committed shared x86-64

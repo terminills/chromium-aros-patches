@@ -24,6 +24,22 @@ for tested build identities and unresolved DRM/session failures.
 Only matched companion modules should be loaded. QEMU tests do not establish
 physical-device qualification or commercial streaming-service compatibility.
 
+## Changes of 2026-12-29 for the x86-64 release candidate
+
+Two patches changed; the other 20 are as before, and all 22 replay to the
+trees in the manifest.
+
+- `src.patch`: `net/base/features.cc` enables the built-in DNS client by
+  default on AROS.
+- `third_party--angle.patch`: `aros/DisplayVkAros.cpp` gains
+  `BindArosDisplayDriver()`, called from `vk_renderer.cpp` before the physical
+  devices are enumerated. It makes a surface on a one-pixel window so that
+  vulkan.library attaches the display's driver to the instance.
+
+As with the AArch64 fix below, the Chromium entry keeps its original source
+head and source tree for provenance; its size, SHA-256 and applied tree
+include the change. The ANGLE entry records the new source head.
+
 ## Customized built-in elements on AROS AArch64
 
 The Chromium patch includes an AArch64 fix on top of the ARM parity export.

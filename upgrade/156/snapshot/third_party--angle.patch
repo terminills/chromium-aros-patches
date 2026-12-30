@@ -1077,10 +1077,10 @@ index f3a8c4c843c1aa73e508ef929a4a8717d59faf63..75866afffa8a2516a48ff7aa52171b1c
  
 diff --git a/src/libANGLE/renderer/vulkan/aros/DisplayVkAros.cpp b/src/libANGLE/renderer/vulkan/aros/DisplayVkAros.cpp
 new file mode 100644
-index 0000000000000000000000000000000000000000..c5e77d3123209ab0264098be0551fb2771fc1fd8
+index 0000000000000000000000000000000000000000..739f76c3b052076a9ae22ec29a33904fb01b86b1
 --- /dev/null
 +++ b/src/libANGLE/renderer/vulkan/aros/DisplayVkAros.cpp
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,118 @@
 +// Copyright 2026 The ANGLE Project Authors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license in LICENSE.
 +#include "libANGLE/renderer/vulkan/DisplayVk.h"
@@ -1088,6 +1088,9 @@ index 0000000000000000000000000000000000000000..c5e77d3123209ab0264098be0551fb27
 +#include "libANGLE/renderer/vulkan/vk_caps_utils.h"
 +#include "libANGLE/renderer/vulkan/vk_renderer.h"
 +#include <vulkan/vulkan_aros.h>
++
++#include <intuition/intuition.h>
++#include <proto/intuition.h>
 +
 +namespace rx
 +{
@@ -1158,11 +1161,74 @@ index 0000000000000000000000000000000000000000..c5e77d3123209ab0264098be0551fb27
 +};
 +}  // namespace
 +
++// vulkan.library gives an instance made for drawing the devices of the drivers of
++// its surfaces, and none before the first surface: the driver follows from the
++// display the window is on. ANGLE chooses its device before it has a window, so
++// make a surface on a one-pixel window of the default public screen first. The
++// driver stays with the instance after the surface and the window are gone.
++void BindArosDisplayDriver(VkInstance instance)
++{
++    auto create = reinterpret_cast<PFN_vkCreateAROSSurfaceAROS>(
++        vkGetInstanceProcAddr(instance, "vkCreateAROSSurfaceAROS"));
++    auto destroy = reinterpret_cast<PFN_vkDestroySurfaceKHR>(
++        vkGetInstanceProcAddr(instance, "vkDestroySurfaceKHR"));
++    if (!create || !destroy)
++    {
++        return;
++    }
++    struct Window *window = OpenWindowTags(nullptr, WA_Left, 0, WA_Top, 0, WA_Width, 1,
++                                           WA_Height, 1, WA_Borderless, TRUE, WA_Activate,
++                                           FALSE, TAG_DONE);
++    if (!window)
++    {
++        return;
++    }
++    VkAROSSurfaceCreateInfoAROS info = {};
++    info.sType                       = VK_STRUCTURE_TYPE_AROS_SURFACE_CREATE_INFO_AROS;
++    info.window                      = window;
++    VkSurfaceKHR surface             = VK_NULL_HANDLE;
++    if (create(instance, &info, nullptr, &surface) == VK_SUCCESS)
++    {
++        destroy(instance, surface, nullptr);
++    }
++    CloseWindow(window);
++}
++
 +DisplayImpl *CreateVulkanArosDisplay(const egl::DisplayState &state)
 +{
 +    return new DisplayVkAros(state);
 +}
 +}  // namespace rx
+diff --git a/src/libANGLE/renderer/vulkan/vk_renderer.cpp b/src/libANGLE/renderer/vulkan/vk_renderer.cpp
+index 12dd70e17ca9b3d3b4d6ea935d44a257708ea727..9a065c0cfbc208446950831f3e4a1851610fa492 100644
+--- a/src/libANGLE/renderer/vulkan/vk_renderer.cpp
++++ b/src/libANGLE/renderer/vulkan/vk_renderer.cpp
+@@ -82,6 +82,11 @@ constexpr bool kUseComputeOnlyQueue = false;
+ 
+ namespace rx
+ {
++#if defined(ANGLE_PLATFORM_AROS)
++// aros/DisplayVkAros.cpp
++void BindArosDisplayDriver(VkInstance instance);
++#endif
++
+ namespace
+ {
+ constexpr angle::PackedEnumMap<QueueSubmitReason, const char *> kQueueSubmitReason = {{
+@@ -2734,6 +2739,13 @@ angle::Result Renderer::initialize(vk::ErrorContext *context,
+                                       nullptr, &mDebugUtilsMessenger));
+     }
+ 
++#if defined(ANGLE_PLATFORM_AROS)
++    if (wsiExtension != nullptr)
++    {
++        BindArosDisplayDriver(mInstance);
++    }
++#endif
++
+     uint32_t physicalDeviceCount = 0;
+     ANGLE_VK_TRY(context,
+                  VK_CALL(vkEnumeratePhysicalDevices, mInstance, &physicalDeviceCount, nullptr));
 diff --git a/src/libANGLE/renderer/vulkan/vulkan_backend.gni b/src/libANGLE/renderer/vulkan/vulkan_backend.gni
 index f29c8084862f9ed73c9c4d87397d0f8c83590e31..1452a4be713c6eeb9cbc0ab1ea1590a34437250a 100644
 --- a/src/libANGLE/renderer/vulkan/vulkan_backend.gni
