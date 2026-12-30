@@ -65,6 +65,17 @@ after `DoWork()`. A wake-up that arrived in between was consumed, and the pump
 then slept for the delay computed before it. The poll now passes the window
 port signals only, so the wake-up stays pending for the blocking wait. The
 blocking wait itself is unchanged. The code is shared by x86-64 and AArch64.
+## Printable characters from the active keymap
+
+Printable characters now come from the current AROS keymap through
+`MapRawKey()`, with Shift, Caps Lock, AltGr and dead keys. The DOM code still
+names the physical key, and keys without a printable character keep the
+previous path. A character at or above 0xA0 is taken as ISO-8859-1. The code is
+shared by x86-64 and AArch64.
+
+To check it, load a French keymap, open [the test page](../tests/azerty.html)
+and type `azerty@m.fréèçàê`. Expect PASS on the page and `AZERTY PASS` on the
+console.
 
 ## Changes in the 2026-12-20 ARM parity snapshot
 
