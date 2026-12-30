@@ -27,7 +27,7 @@ engine start in a requester.
 It was built against upstream AROS master `cc67f1ae45` (2026-12-29), target
 pc-x86_64 with the SMP variant, GCC 16.2.0 and binutils 2.47, from the
 [current snapshot](snapshot/README.md) and `aros-web` branch
-`chromium-156-aros-cef` at `bf2c1a4`. Two changes make it usable on an
+`main` at `bf2c1a4`. Two changes make it usable on an
 unmodified master system:
 
 - **Name lookups.** The built-in DNS client is on by default on AROS. It reads

@@ -1,13 +1,15 @@
 # Chromium for AROS — patch queues
 
-**This branch is the ongoing Chromium 156 / CEF 8078 migration.** See
-[upgrade/156](upgrade/156/README.md) for pins, reproducible prerequisites and
-validation limits. The root export below remains the retained Chromium 124
-baseline until the complete replacement queue passes its checks.
+**`main` is the Chromium 156 / CEF 8078 line.** See
+[upgrade/156](upgrade/156/README.md) for the patches, pins, prerequisites and
+validation limits. x86-64 release candidates are published under
+[Releases](https://github.com/terminills/chromium-aros-patches/releases).
 
-This repository carries the AROS port of **Chromium 124.0.6367.0** as ordered
-Git patches for Chromium, V8, CEF and their dependencies. It contains the port,
-not a complete Chromium checkout or a browser binary.
+The queues in the root of this branch, described below, are still the earlier
+port of **Chromium 124.0.6367.0**: ordered Git patches for Chromium, V8, CEF
+and their dependencies. They are kept until the 156 work replaces them here,
+and the 124 line as it was is on the `chromium-124` branch. The repository
+contains the port, not a complete Chromium checkout.
 
 The October 21, 2026 export includes native Intuition/Ozone integration,
 AROSTCP networking, AHI audio, VHI camera capture, memory-management changes,
