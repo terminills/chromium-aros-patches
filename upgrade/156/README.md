@@ -5,16 +5,20 @@ contains reproducible prerequisites while the main AROS patch queue is migrated.
 It is not a finished browser or CEF binary release. The root `PINS`, `EXPORT.json`
 and patch queues still describe the retained Chromium 124 baseline.
 
-## x86-64 release candidate 1 — 2026-12-30 UTC
+## x86-64 release candidate 2 — 2026-12-30 UTC
 
-A first binary release candidate for x86-64 is published as a pre-release of
-this repository: `Chromium-156.0.8078.96-AROS-x86_64-rc1.zip`. Its `ReadMe.txt`
-has the requirements, the installation steps and what was and was not tested.
+A binary release candidate for x86-64 is published as a pre-release of this
+repository: `Chromium-156.0.8078.96-AROS-x86_64-rc2.zip`. Its `ReadMe.txt` has
+the requirements, the installation steps and what was and was not tested.
+Candidate 2 replaces candidate 1 of the same day: the browser now starts from
+its Workbench icon also where `ENVARC:` cannot be written (a running Live CD),
+keeping that session's profile in `T:`, and the launcher reports a failed
+engine start in a requester.
 
 It was built against upstream AROS master `cc67f1ae45` (2026-12-29), target
 pc-x86_64 with the SMP variant, GCC 16.2.0 and binutils 2.47, from the
 [current snapshot](snapshot/README.md) and `aros-web` branch
-`chromium-156-aros-cef` at `66e2122`. Two changes make it usable on an
+`chromium-156-aros-cef` at `bf2c1a4`. Two changes make it usable on an
 unmodified master system:
 
 - **Name lookups.** The built-in DNS client is on by default on AROS. It reads
