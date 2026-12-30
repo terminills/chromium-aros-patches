@@ -19,5 +19,8 @@ async function step(){
   n++; document.getElementById("n").textContent=n; document.title="CAST "+n;
   if(n<600) setTimeout(step,20); else {document.title="CAST DONE "+n; log("done");}
 }
-step();
+// The Presentation API exists only in a secure context: open this page from a
+// file or over https. Over plain http nothing would be tested.
+if(typeof PresentationRequest!="function"){document.title="CAST NOT RUN";log("NOT RUN: no Presentation API here (open the page from a file or over https)");}
+else step();
 </script>

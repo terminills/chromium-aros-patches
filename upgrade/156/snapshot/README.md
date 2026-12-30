@@ -41,6 +41,46 @@ with `cast:` URLs. Open it as a `file:` URL (the Presentation API needs a
 secure context). Before the change the browser failed within the first few
 dozen requests on x86-64; with it the page reaches "CAST DONE 600".
 
+## Changes of 2026-12-30 for x86-64 release candidate 4
+
+Only `src.patch` changed; all 22 patches replay to the trees in the manifest.
+
+Browser and renderers are tasks in one address space on AROS and share the
+engine image. Three things that Chromium keeps per process were therefore
+shared, or cost more than they do elsewhere:
+
+- Site isolation. `ChromeContentBrowserClient::ShouldDisableSiteIsolation()`
+  returns true on AROS (`--site-per-process` still enables it), and
+  `RenderProcessHost::GetMaxRendererProcessCount()` is the installed memory
+  divided by 512 MiB, between 2 and 16. A renderer per cross-site frame
+  separated nothing here, each one took real memory, and an exited renderer's
+  memory is not returned to the system.
+- `mojo::SyncCallRestrictions`: the browser's `DisableSyncCallInterrupts()`
+  also applied to renderers, so a renderer's `[Sync]` call waited exclusively.
+  `URL.createObjectURL()` (`BlobURLStore.Register`) made after the browser had
+  closed its end of the frame's interface then waited for ever: the tab showed
+  "Page Unresponsive". The flag now belongs to the logical process that set it.
+- `blink::JavaScriptCallStackGenerator` was one object for all renderers. The
+  browser binds it on a renderer's I/O thread when a page is unresponsive; a
+  second renderer rebound it from another thread and a sequence check aborted
+  the task. It is now one per logical renderer.
+
+Memory:
+
+- `components/memory_pressure/system_memory_pressure_evaluator_aros.{h,cc}`
+  votes from Exec's free memory and largest free block every two seconds.
+- `gin/isolate_holder.cc`: the V8 code range has a 64 MiB floor on machines
+  with 3 GiB or less (it is real memory on AROS).
+- `partition_alloc/page_allocator_internals_aros.h`: self-aligned power-of-two
+  regions from 64 KiB to 2 MiB share arena blocks, as superpages already did,
+  instead of each keeping its alignment slack; and a request that would leave
+  the system less than 64 MiB is refused.
+
+Tests: `tests/blob-url-frame-churn.html` creates frames that register blob
+URLs in a loop and removes them while they run; it must reach "BLOB CHURN
+DONE". `tests/cast-lookups.html` now reports "CAST NOT RUN" when it is opened
+where the Presentation API does not exist (plain http).
+
 ## Changes of 2026-12-29 for the x86-64 release candidate
 
 Two patches changed; the other 20 are as before, and all 22 replay to the

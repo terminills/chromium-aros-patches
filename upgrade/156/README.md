@@ -5,6 +5,28 @@ contains reproducible prerequisites while the main AROS patch queue is migrated.
 It is not a finished browser or CEF binary release. The root `PINS`, `EXPORT.json`
 and patch queues still describe the retained Chromium 124 baseline.
 
+## x86-64 release candidate 4 — 2026-12-30 UTC
+
+`Chromium-156.0.8078.96-AROS-x86_64-rc4.zip` replaces candidate 3. Details are
+in [the snapshot notes](snapshot/README.md).
+
+- Memory. Site isolation is off on AROS and the number of renderer processes
+  is limited by installed memory. A page with many cross-site frames started a
+  renderer for each: one news front page started 65 and took the browser from
+  1.8 GB to 6.7 GB in four minutes; it now starts one and uses 2.2 GB. An AROS
+  memory-pressure evaluator and a 64 MiB system reserve are new.
+- "Page Unresponsive" on pages that keep replacing frames, and the
+  `Chrome_ChildIOThread` abort that could follow, are fixed.
+
+Run in QEMU with 4 GB: a 27-minute session with a YouTube page and six more
+tabs completes with 3.7 GB in use at the peak, where candidate 3 ended in
+Software Failure requesters at the fifth tab. On a Ryzen 9 3950X with a Radeon
+RX 9060 XT: `tests/blob-url-frame-churn.html` completes its 400 rounds where
+candidate 3 stopped answering at round 137, `tests/cast-lookups.html` reaches
+600, the graphics status is unchanged (hardware accelerated) and a YouTube
+video plays. Still open: memory used by a closed tab is only partly given
+back, so 4 GB stays tight in long sessions.
+
 ## x86-64 release candidate 3 — 2026-12-30 UTC
 
 `Chromium-156.0.8078.96-AROS-x86_64-rc3.zip` replaces candidate 2. It fixes an

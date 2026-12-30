@@ -918,7 +918,7 @@ index 0db8407182a854ba01d1700624c58dbb0c985d50..01c61eaa476da80ac7f1acd584482bf9
  }  // namespace internal
  
 diff --git a/base/allocator/partition_allocator/src/partition_alloc/page_allocator.cc b/base/allocator/partition_allocator/src/partition_alloc/page_allocator.cc
-index e7ab4f97f730a215afe8e68249b3042d62aec219..6c3a7f685d413b42f9204259330e042bea0f615f 100644
+index e7ab4f97f730a215afe8e68249b3042d62aec219..16cebe138bf7892b007d9b3645e87a7fadb61be2 100644
 --- a/base/allocator/partition_allocator/src/partition_alloc/page_allocator.cc
 +++ b/base/allocator/partition_allocator/src/partition_alloc/page_allocator.cc
 @@ -25,6 +25,8 @@
@@ -979,21 +979,23 @@ index e7ab4f97f730a215afe8e68249b3042d62aec219..6c3a7f685d413b42f9204259330e042b
      }
  
  #if PA_BUILDFLAG(PA_ARCH_CPU_32_BITS)
-@@ -251,6 +277,25 @@ uintptr_t AllocPagesWithAlignOffset(
+@@ -251,6 +277,27 @@ uintptr_t AllocPagesWithAlignOffset(
  #endif
    }
  
 +#if PA_BUILDFLAG(IS_AROS)
-+  // Amortize native physical alignment slack only for ordinary PA superpages.
-+  // Hints have already been tried above; shared mappings, JIT and other
-+  // sizes retain their old path.
-+  if (length == internal::kArosArenaSlotSize &&
-+      align == internal::kArosArenaSlotSize && !align_offset &&
-+      page_tag == PageTag::kPartitionAlloc &&
-+      file_descriptor_for_shared_alloc == -1 &&
-+      accessibility.permissions ==
-+          PageAccessibilityConfiguration::kInaccessible) {
-+    uintptr_t arena_page = internal::AllocateArenaSuperPage(accessibility);
++  // Amortize native physical alignment slack for self-aligned power-of-two
++  // regions: PA superpages, and the smaller pages V8 asks for one at a time.
++  // Hints have already been tried above; shared mappings, executable memory
++  // and other sizes retain their old path.
++  if (internal::ArosArenaSlotsFor(length) && align == length &&
++      !align_offset && file_descriptor_for_shared_alloc == -1 &&
++      (accessibility.permissions ==
++           PageAccessibilityConfiguration::kInaccessible ||
++       accessibility.permissions == PageAccessibilityConfiguration::kRead ||
++       accessibility.permissions ==
++           PageAccessibilityConfiguration::kReadWrite)) {
++    uintptr_t arena_page = internal::AllocateArenaSlot(length, accessibility);
 +    if (arena_page) {
 +      g_total_mapped_address_space.fetch_add(length, std::memory_order_relaxed);
 +      return arena_page;
@@ -1007,10 +1009,10 @@ index e7ab4f97f730a215afe8e68249b3042d62aec219..6c3a7f685d413b42f9204259330e042b
    PA_CHECK(try_length >= length);
 diff --git a/base/allocator/partition_allocator/src/partition_alloc/page_allocator_internals_aros.h b/base/allocator/partition_allocator/src/partition_alloc/page_allocator_internals_aros.h
 new file mode 100644
-index 0000000000000000000000000000000000000000..304a377acabf8752d16c983e4ad9da47925ee5e4
+index 0000000000000000000000000000000000000000..0bd06941b502226cedbb2d6d73c43855bc4cf35e
 --- /dev/null
 +++ b/base/allocator/partition_allocator/src/partition_alloc/page_allocator_internals_aros.h
-@@ -0,0 +1,783 @@
+@@ -0,0 +1,820 @@
 +// Copyright 2026 The Chromium Authors
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
@@ -1105,15 +1107,28 @@ index 0000000000000000000000000000000000000000..304a377acabf8752d16c983e4ad9da47
 +  }
 +}
 +
-+// Four independently protected superpages share one aligned Exec block.
++// Independently protected, equally sized and self-aligned regions share one
++// aligned Exec block: four superpages, or eight regions of a smaller
++// power-of-two size (V8's 256 KiB pages above all). A region asked for on its
++// own costs its size again in alignment slack, which the block keeps; in an
++// arena the slack is one slot for the whole block.
 +// No part of a live backing block is ever returned through FreeMem/AllocAbs.
 +constexpr size_t kArosArenaSlotSize = 2 * 1024 * 1024;
-+constexpr unsigned kArosArenaSlots = 4;
++constexpr size_t kArosArenaMinSlotSize = 64 * 1024;
++constexpr unsigned ArosArenaSlotsFor(size_t slot_size) {
++  if (slot_size < kArosArenaMinSlotSize || slot_size > kArosArenaSlotSize ||
++      (slot_size & (slot_size - 1))) {
++    return 0;
++  }
++  return slot_size >= 1024 * 1024 ? 4 : 8;
++}
 +struct SuperPageArena {
 +  SuperPageArena* next;
 +  void* backing;
 +  size_t backing_length;
 +  uintptr_t slots_base;
++  size_t slot_size;
++  unsigned slots;
 +  unsigned used_slots;
 +};
 +SuperPageArena* s_superPageArenas = nullptr;
@@ -1157,6 +1172,17 @@ index 0000000000000000000000000000000000000000..304a377acabf8752d16c983e4ad9da47
 +  pthread_mutex_lock(&s_pageAllocationLock);
 +}
 +
++// With no virtual memory the last megabytes are what input, graphics and the
++// file systems run on. The browser refuses itself before it takes them.
++constexpr size_t kArosSystemReserve = 64 * 1024 * 1024;
++void* AllocMemAboveReserve(size_t length, ULONG flags) {
++  const IPTR available = AvailMem(MEMF_ANY);
++  if (available < length || available - length < kArosSystemReserve) {
++    return nullptr;
++  }
++  return AllocMem(length, flags);
++}
++
 +void UnlockPageAllocations() {
 +  pthread_mutex_unlock(&s_pageAllocationLock);
 +}
@@ -1164,7 +1190,14 @@ index 0000000000000000000000000000000000000000..304a377acabf8752d16c983e4ad9da47
 +// Only the ordinary, unhinted PartitionAlloc superpage path calls this.
 +// Reserving a slot under the same sleeping lock as the ownership list keeps
 +// concurrent frees from releasing its arena while permissions are changed.
-+uintptr_t AllocateArenaSuperPage(PageAccessibilityConfiguration accessibility) {
++void TracePageEvent(const char* what, uintptr_t address, size_t length,
++                    unsigned long protection);
++uintptr_t AllocateArenaSlot(size_t slot_size,
++                            PageAccessibilityConfiguration accessibility) {
++  const unsigned slots = ArosArenaSlotsFor(slot_size);
++  if (!slots) {
++    return 0;
++  }
 +  APTR KernelBase = OpenKernelResource();
 +  if (!KernelBase) {
 +    return 0;
@@ -1176,25 +1209,30 @@ index 0000000000000000000000000000000000000000..304a377acabf8752d16c983e4ad9da47
 +  }
 +  LockPageAllocations();
 +  SuperPageArena* arena = s_superPageArenas;
-+  constexpr unsigned kFull = (1u << kArosArenaSlots) - 1;
-+  while (arena && arena->used_slots == kFull) {
++  const unsigned kFull = (1u << slots) - 1;
++  while (arena && (arena->slot_size != slot_size || arena->used_slots == kFull)) {
 +    arena = arena->next;
 +  }
 +  if (!arena) {
 +    arena = static_cast<SuperPageArena*>(
 +        AllocMem(sizeof(SuperPageArena), MEMF_PUBLIC | MEMF_CLEAR));
 +    if (arena) {
-+      arena->backing_length = (kArosArenaSlots + 1) * kArosArenaSlotSize;
-+      arena->backing = AllocMem(arena->backing_length, MEMF_PUBLIC | MEMF_CLEAR);
++      arena->slot_size = slot_size;
++      arena->slots = slots;
++      arena->backing_length = (slots + 1) * slot_size;
++      arena->backing =
++          AllocMemAboveReserve(arena->backing_length, MEMF_PUBLIC | MEMF_CLEAR);
 +      if (!arena->backing) {
 +        FreeMem(arena, sizeof(SuperPageArena));
 +        arena = nullptr;
 +      } else {
 +        arena->slots_base =
 +            (reinterpret_cast<uintptr_t>(arena->backing) +
-+             kArosArenaSlotSize - 1) & ~(kArosArenaSlotSize - 1);
++             slot_size - 1) & ~(slot_size - 1);
 +        arena->next = s_superPageArenas;
 +        s_superPageArenas = arena;
++        TracePageEvent("arena-new", reinterpret_cast<uintptr_t>(arena->backing),
++                       arena->backing_length, 0);
 +      }
 +    }
 +  }
@@ -1207,11 +1245,12 @@ index 0000000000000000000000000000000000000000..304a377acabf8752d16c983e4ad9da47
 +  while (arena->used_slots & (1u << slot)) {
 +    ++slot;
 +  }
-+  PA_CHECK(slot < kArosArenaSlots);
++  PA_CHECK(slot < slots);
 +  arena->used_slots |= 1u << slot;
-+  const uintptr_t address = arena->slots_base + slot * kArosArenaSlotSize;
++  const uintptr_t address = arena->slots_base + slot * slot_size;
 +  record->exposed_base = record->protected_base = address;
-+  record->exposed_length = record->protected_length = kArosArenaSlotSize;
++  TracePageEvent("arena-slot", address, slot_size, slot);
++  record->exposed_length = record->protected_length = slot_size;
 +  record->allocation_base = arena->backing;
 +  record->allocation_length = arena->backing_length;
 +  record->exec_owned = true;
@@ -1222,10 +1261,10 @@ index 0000000000000000000000000000000000000000..304a377acabf8752d16c983e4ad9da47
 +  UnlockPageAllocations();
 +  // A reused slot must have fresh anonymous-page contents. Touch only this
 +  // slot, never a live sibling's inaccessible metadata/guard pages.
-+  SetProtection(KernelBase, address, kArosArenaSlotSize,
++  SetProtection(KernelBase, address, slot_size,
 +                static_cast<KRN_MapAttr>(MAP_Readable | MAP_Writable));
-+  std::memset(reinterpret_cast<void*>(address), 0, kArosArenaSlotSize);
-+  SetProtection(KernelBase, address, kArosArenaSlotSize,
++  std::memset(reinterpret_cast<void*>(address), 0, slot_size);
++  SetProtection(KernelBase, address, slot_size,
 +                GetAccessFlags(accessibility));
 +  s_allocPageErrorCode = 0;
 +  return address;
@@ -1236,8 +1275,8 @@ index 0000000000000000000000000000000000000000..304a377acabf8752d16c983e4ad9da47
 +  // The slot remains reserved until its protection is restored. In
 +  // particular, do not restore protection over other live arena slots.
 +  SetProtection(KernelBase,
-+                arena->slots_base + record->arena_slot * kArosArenaSlotSize,
-+                kArosArenaSlotSize,
++                arena->slots_base + record->arena_slot * arena->slot_size,
++                arena->slot_size,
 +                static_cast<KRN_MapAttr>(MAP_Readable | MAP_Writable |
 +                                        MAP_Executable));
 +  LockPageAllocations();
@@ -1433,7 +1472,7 @@ index 0000000000000000000000000000000000000000..304a377acabf8752d16c983e4ad9da47
 +  }
 +
 +  *allocation_length = length + granularity;
-+  return AllocMem(*allocation_length, flags);
++  return AllocMemAboveReserve(*allocation_length, flags);
 +}
 +
 +void LogLargePageAllocation(uintptr_t hint,
@@ -22410,7 +22449,7 @@ index 691b61da00a6fe1096b00a50136d9828e70c00f4..0753aa2743987fdbffe6898c31a7ca86
  }
 -
 diff --git a/chrome/browser/chrome_content_browser_client.cc b/chrome/browser/chrome_content_browser_client.cc
-index aa8b16f4672e959e35facc0796b1502d7bc1536b..4a7cc190509d98fc2fd5bc480193d39780892964 100644
+index aa8b16f4672e959e35facc0796b1502d7bc1536b..3f85be03bbba7d70c2891bb18e6b3045713bce60 100644
 --- a/chrome/browser/chrome_content_browser_client.cc
 +++ b/chrome/browser/chrome_content_browser_client.cc
 @@ -56,8 +56,10 @@
@@ -22462,7 +22501,23 @@ index aa8b16f4672e959e35facc0796b1502d7bc1536b..4a7cc190509d98fc2fd5bc480193d397
  // static
  void ChromeContentBrowserClient::RegisterLocalStatePrefs(
      PrefRegistrySimple* registry) {
-@@ -2936,7 +2946,7 @@ void ChromeContentBrowserClient::AppendExtraCommandLineSwitches(
+@@ -2774,8 +2784,15 @@ ChromeContentBrowserClient::GetOverrideValueForOriginKeyedProcesses() {
+ 
+ bool ChromeContentBrowserClient::ShouldDisableSiteIsolation(
+     content::SiteIsolationMode site_isolation_mode) {
++#if BUILDFLAG(IS_AROS)
++  // All renderers share one address space here, so a process per site
++  // separates nothing and costs a renderer's memory for every embedded frame.
++  // --site-per-process still turns it on.
++  return true;
++#else
+   return site_isolation::SiteIsolationPolicy::
+       ShouldDisableSiteIsolationDueToMemoryThreshold(site_isolation_mode);
++#endif
+ }
+ 
+ bool ChromeContentBrowserClient::ShouldDisableOriginIsolation() {
+@@ -2936,7 +2953,7 @@ void ChromeContentBrowserClient::AppendExtraCommandLineSwitches(
                                      client_info->client_id);
    }
  #elif BUILDFLAG(IS_POSIX)
@@ -22471,7 +22526,7 @@ index aa8b16f4672e959e35facc0796b1502d7bc1536b..4a7cc190509d98fc2fd5bc480193d397
    pid_t pid;
    if (crash_reporter::GetHandlerSocket(nullptr, &pid)) {
      command_line->AppendSwitchASCII(
-@@ -4928,9 +4938,11 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
+@@ -4928,9 +4945,11 @@ void ChromeContentBrowserClient::OverrideWebPreferences(
  
    web_prefs->autoplay_policy = GetAutoplayPolicyForWebContents(web_contents);
  #if !BUILDFLAG(IS_ANDROID)
@@ -22483,7 +22538,7 @@ index aa8b16f4672e959e35facc0796b1502d7bc1536b..4a7cc190509d98fc2fd5bc480193d397
    web_prefs->require_transient_activation_for_show_file_or_directory_picker =
        IsFileOrDirectoryPickerWithoutGestureAllowed(web_contents);
  #endif  // !BUILDFLAG(IS_ANDROID)
-@@ -5025,6 +5037,7 @@ bool ChromeContentBrowserClient::OverrideWebPreferencesAfterNavigation(
+@@ -5025,6 +5044,7 @@ bool ChromeContentBrowserClient::OverrideWebPreferencesAfterNavigation(
    web_prefs->clipboard_focus_exempt = clipboard_focus_exempt;
  
  #if !BUILDFLAG(IS_ANDROID)
@@ -22491,7 +22546,7 @@ index aa8b16f4672e959e35facc0796b1502d7bc1536b..4a7cc190509d98fc2fd5bc480193d397
    const bool require_transient_activation_for_get_display_media =
        capture_policy::IsTransientActivationRequiredForGetDisplayMedia(
            web_contents);
-@@ -5033,6 +5046,7 @@ bool ChromeContentBrowserClient::OverrideWebPreferencesAfterNavigation(
+@@ -5033,6 +5053,7 @@ bool ChromeContentBrowserClient::OverrideWebPreferencesAfterNavigation(
         require_transient_activation_for_get_display_media);
    web_prefs->require_transient_activation_for_get_display_media =
        require_transient_activation_for_get_display_media;
@@ -22499,7 +22554,7 @@ index aa8b16f4672e959e35facc0796b1502d7bc1536b..4a7cc190509d98fc2fd5bc480193d397
  
    const bool require_transient_activation_for_show_file_or_directory_picker =
        IsFileOrDirectoryPickerWithoutGestureAllowed(web_contents);
-@@ -5155,9 +5169,11 @@ void ChromeContentBrowserClient::BrowserURLHandlerCreated(
+@@ -5155,9 +5176,11 @@ void ChromeContentBrowserClient::BrowserURLHandlerCreated(
                            &search::HandleNewTabURLReverseRewrite);
  #endif  // BUILDFLAG(IS_ANDROID)
  
@@ -22511,7 +22566,7 @@ index aa8b16f4672e959e35facc0796b1502d7bc1536b..4a7cc190509d98fc2fd5bc480193d397
  }
  
  base::FilePath ChromeContentBrowserClient::GetDefaultDownloadDirectory() {
-@@ -7091,7 +7107,7 @@ void ChromeContentBrowserClient::OnNetworkServiceCreated(
+@@ -7091,7 +7114,7 @@ void ChromeContentBrowserClient::OnNetworkServiceCreated(
                                                         local_state);
  }
  
@@ -22520,7 +22575,7 @@ index aa8b16f4672e959e35facc0796b1502d7bc1536b..4a7cc190509d98fc2fd5bc480193d397
      content::BrowserContext* context,
      bool in_memory,
      const base::FilePath& relative_partition_path,
-@@ -7109,6 +7125,8 @@ void ChromeContentBrowserClient::ConfigureNetworkContextParams(
+@@ -7109,6 +7132,8 @@ void ChromeContentBrowserClient::ConfigureNetworkContextParams(
      network_context_params->user_agent = GetUserAgent();
      network_context_params->accept_language = GetApplicationLocale();
    }
@@ -22529,7 +22584,7 @@ index aa8b16f4672e959e35facc0796b1502d7bc1536b..4a7cc190509d98fc2fd5bc480193d397
  }
  
  std::vector<base::FilePath>
-@@ -8442,11 +8460,11 @@ void ChromeContentBrowserClient::OnKeepaliveRequestStarted(
+@@ -8442,11 +8467,11 @@ void ChromeContentBrowserClient::OnKeepaliveRequestStarted(
    const auto now = base::TimeTicks::Now();
    const auto timeout = GetKeepaliveTimerTimeout(context);
    keepalive_deadline_ = std::max(keepalive_deadline_, now + timeout);
@@ -22543,7 +22598,7 @@ index aa8b16f4672e959e35facc0796b1502d7bc1536b..4a7cc190509d98fc2fd5bc480193d397
            FROM_HERE, keepalive_deadline_ - now,
            base::BindOnce(
                &ChromeContentBrowserClient::OnKeepaliveTimerFired,
-@@ -8468,7 +8486,9 @@ void ChromeContentBrowserClient::OnKeepaliveRequestFinished() {
+@@ -8468,7 +8493,9 @@ void ChromeContentBrowserClient::OnKeepaliveRequestFinished() {
    --num_keepalive_requests_;
    if (num_keepalive_requests_ == 0) {
      DVLOG(1) << "Stopping the keepalive timer";
@@ -22554,7 +22609,7 @@ index aa8b16f4672e959e35facc0796b1502d7bc1536b..4a7cc190509d98fc2fd5bc480193d397
      // This deletes the keep alive handle attached to the timer function and
      // unblock the shutdown sequence.
    }
-@@ -8690,7 +8710,7 @@ void ChromeContentBrowserClient::OnKeepaliveTimerFired(
+@@ -8690,7 +8717,7 @@ void ChromeContentBrowserClient::OnKeepaliveTimerFired(
    const auto now = base::TimeTicks::Now();
    const auto then = keepalive_deadline_;
    if (now < then) {
@@ -38425,6 +38480,214 @@ index 3e211a5846d94d8403d9d852884a7902f1473437..5520816e9e75aaf12559076f55ccf99d
  #ifndef NDEBUG
      // If the table is too large, it's probably time to update this class to do
      // something smarter than a linear search.
+diff --git a/components/memory_pressure/BUILD.gn b/components/memory_pressure/BUILD.gn
+index 0764777b5e784ae6329f4f7a2df20fc482cf8630..5005ebf5137b0b8ebc9340419a21c2def2ef5132 100644
+--- a/components/memory_pressure/BUILD.gn
++++ b/components/memory_pressure/BUILD.gn
+@@ -33,6 +33,13 @@ source_set("memory_pressure") {
+     ]
+   }
+ 
++  if (is_aros) {
++    sources += [
++      "system_memory_pressure_evaluator_aros.cc",
++      "system_memory_pressure_evaluator_aros.h",
++    ]
++  }
++
+   if (is_fuchsia) {
+     deps += [
+       "//third_party/fuchsia-sdk/sdk/fidl/fuchsia.memorypressure:fuchsia.memorypressure_hlcpp",
+diff --git a/components/memory_pressure/system_memory_pressure_evaluator.cc b/components/memory_pressure/system_memory_pressure_evaluator.cc
+index f6f5a156399671e7a47cd0f3cd2fa7a1b792f095..9dcc2bc1972c24856aa3b3bef4f90fd374e3e648 100644
+--- a/components/memory_pressure/system_memory_pressure_evaluator.cc
++++ b/components/memory_pressure/system_memory_pressure_evaluator.cc
+@@ -16,6 +16,8 @@
+ #include "components/memory_pressure/system_memory_pressure_evaluator_mac.h"
+ #elif BUILDFLAG(IS_WIN)
+ #include "components/memory_pressure/system_memory_pressure_evaluator_win.h"
++#elif BUILDFLAG(IS_AROS)
++#include "components/memory_pressure/system_memory_pressure_evaluator_aros.h"
+ #endif
+ 
+ namespace memory_pressure {
+@@ -39,6 +41,9 @@ SystemMemoryPressureEvaluator::CreateDefaultSystemEvaluator(
+       std::make_unique<memory_pressure::win::SystemMemoryPressureEvaluator>(
+           monitor->CreateVoter());
+   return evaluator;
++#elif BUILDFLAG(IS_AROS)
++  return std::make_unique<memory_pressure::aros::SystemMemoryPressureEvaluator>(
++      monitor->CreateVoter());
+ #else
+   // Chrome OS and Chromecast evaluators are created in separate components.
+   return nullptr;
+diff --git a/components/memory_pressure/system_memory_pressure_evaluator_aros.cc b/components/memory_pressure/system_memory_pressure_evaluator_aros.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..789028a1fa2ed0e16d50b36b7661b934ff337d2d
+--- /dev/null
++++ b/components/memory_pressure/system_memory_pressure_evaluator_aros.cc
+@@ -0,0 +1,102 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#include "components/memory_pressure/system_memory_pressure_evaluator_aros.h"
++
++#include <algorithm>
++#include <utility>
++
++#include <exec/memory.h>
++#include <proto/exec.h>
++
++#include "base/functional/bind.h"
++#include "base/logging.h"
++
++namespace memory_pressure::aros {
++
++namespace {
++
++constexpr uint64_t kMiB = 1024 * 1024;
++
++// Below this much free memory the system's own tasks start to fail.
++constexpr uint64_t kCriticalFloor = 160 * kMiB;
++constexpr uint64_t kModerateFloor = 448 * kMiB;
++
++// The allocator takes memory from Exec in 10 MiB blocks; when no free block
++// of twice that is left, the next request is likely to be refused however
++// much is free in total.
++constexpr uint64_t kCriticalLargestBlock = 20 * kMiB;
++constexpr uint64_t kModerateLargestBlock = 64 * kMiB;
++
++}  // namespace
++
++// static
++base::MemoryPressureLevel SystemMemoryPressureEvaluator::LevelFor(
++    uint64_t total,
++    uint64_t free,
++    uint64_t largest) {
++  const uint64_t critical = std::max(kCriticalFloor, total / 16);
++  const uint64_t moderate = std::max(kModerateFloor, total / 5);
++  if (free < critical || largest < kCriticalLargestBlock) {
++    return base::MEMORY_PRESSURE_LEVEL_CRITICAL;
++  }
++  if (free < moderate || largest < kModerateLargestBlock) {
++    return base::MEMORY_PRESSURE_LEVEL_MODERATE;
++  }
++  return base::MEMORY_PRESSURE_LEVEL_NONE;
++}
++
++SystemMemoryPressureEvaluator::SystemMemoryPressureEvaluator(
++    std::unique_ptr<MemoryPressureVoter> voter)
++    : memory_pressure::SystemMemoryPressureEvaluator(std::move(voter)) {
++  timer_.Start(FROM_HERE, kCheckPeriod,
++               base::BindRepeating(&SystemMemoryPressureEvaluator::Check,
++                                   base::Unretained(this)));
++}
++
++SystemMemoryPressureEvaluator::~SystemMemoryPressureEvaluator() = default;
++
++void SystemMemoryPressureEvaluator::Check() {
++  const uint64_t total = static_cast<uint64_t>(AvailMem(MEMF_TOTAL));
++  const uint64_t free = static_cast<uint64_t>(AvailMem(MEMF_ANY));
++  const uint64_t largest =
++      static_cast<uint64_t>(AvailMem(MEMF_ANY | MEMF_LARGEST));
++  const base::MemoryPressureLevel old_level = current_vote();
++  base::MemoryPressureLevel level = LevelFor(total, free, largest);
++  // Leaving a level takes an eighth more free memory than entering it did, or
++  // the vote flips at every check while memory sits at a threshold.
++  if (level < old_level &&
++      LevelFor(total, free - free / 8, largest - largest / 8) >= old_level) {
++    level = old_level;
++  }
++  SetCurrentVote(level);
++
++  bool notify = false;
++  const base::TimeTicks now = base::TimeTicks::Now();
++  switch (level) {
++    case base::MEMORY_PRESSURE_LEVEL_NONE:
++      break;
++    case base::MEMORY_PRESSURE_LEVEL_MODERATE:
++      // Once on the way in, then at a slower rate: trimming costs time.
++      if (old_level != level ||
++          now - last_moderate_notification_ >= kModerateRenotifyPeriod) {
++        notify = true;
++        last_moderate_notification_ = now;
++      }
++      break;
++    case base::MEMORY_PRESSURE_LEVEL_CRITICAL:
++      // Every check while it lasts.
++      notify = true;
++      break;
++  }
++  if (old_level != level) {
++    LOG(WARNING) << "AROS memory pressure " << static_cast<int>(old_level)
++                 << " -> " << static_cast<int>(level) << ": free "
++                 << free / kMiB << " MiB, largest block " << largest / kMiB
++                 << " MiB, total " << total / kMiB << " MiB";
++  }
++  SendCurrentVote(notify);
++}
++
++}  // namespace memory_pressure::aros
+diff --git a/components/memory_pressure/system_memory_pressure_evaluator_aros.h b/components/memory_pressure/system_memory_pressure_evaluator_aros.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..029ad98ba715340e1d96d638455012ddd7fa58d3
+--- /dev/null
++++ b/components/memory_pressure/system_memory_pressure_evaluator_aros.h
+@@ -0,0 +1,53 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++
++#ifndef COMPONENTS_MEMORY_PRESSURE_SYSTEM_MEMORY_PRESSURE_EVALUATOR_AROS_H_
++#define COMPONENTS_MEMORY_PRESSURE_SYSTEM_MEMORY_PRESSURE_EVALUATOR_AROS_H_
++
++#include <stdint.h>
++
++#include <memory>
++
++#include "base/memory/memory_pressure_listener.h"
++#include "base/time/time.h"
++#include "base/timer/timer.h"
++#include "components/memory_pressure/system_memory_pressure_evaluator.h"
++
++namespace memory_pressure::aros {
++
++// AROS has no virtual memory: what a program reserves is physical RAM, and
++// the system itself stops working when the last megabytes are gone. This
++// evaluator reads Exec's free memory and turns it into pressure levels, so
++// that caches are trimmed and background tabs discarded before an allocation
++// is refused.
++class SystemMemoryPressureEvaluator
++    : public memory_pressure::SystemMemoryPressureEvaluator {
++ public:
++  static constexpr base::TimeDelta kCheckPeriod = base::Seconds(2);
++  static constexpr base::TimeDelta kModerateRenotifyPeriod = base::Seconds(10);
++
++  explicit SystemMemoryPressureEvaluator(
++      std::unique_ptr<MemoryPressureVoter> voter);
++  ~SystemMemoryPressureEvaluator() override;
++
++  SystemMemoryPressureEvaluator(const SystemMemoryPressureEvaluator&) = delete;
++  SystemMemoryPressureEvaluator& operator=(
++      const SystemMemoryPressureEvaluator&) = delete;
++
++  // The level for |free| bytes free and a largest free block of |largest|
++  // bytes on a machine with |total| bytes of RAM.
++  static base::MemoryPressureLevel LevelFor(uint64_t total,
++                                            uint64_t free,
++                                            uint64_t largest);
++
++ private:
++  void Check();
++
++  base::RepeatingTimer timer_;
++  base::TimeTicks last_moderate_notification_;
++};
++
++}  // namespace memory_pressure::aros
++
++#endif  // COMPONENTS_MEMORY_PRESSURE_SYSTEM_MEMORY_PRESSURE_EVALUATOR_AROS_H_
 diff --git a/components/metrics/child_histogram_fetcher_impl.cc b/components/metrics/child_histogram_fetcher_impl.cc
 index e137a00c964444b05e92ae5c0c51b72414cc9345..4ce349f0d42b3aefcec4c50ff5900a250f289ae6 100644
 --- a/components/metrics/child_histogram_fetcher_impl.cc
@@ -43024,7 +43287,7 @@ index aa89fb2cbb1a35652eae4aef37ad30794ac5d3aa..86295e24a8c04a4faf073741924ad4e5
    // whether the child process can use pre-warmed up connection for better
    // performance.
 diff --git a/content/browser/browser_main_loop.cc b/content/browser/browser_main_loop.cc
-index 0559ec1a959fd57d16442c0999b6995429227c46..3ad4827461bae507020cf8ae5b0ffc7088864728 100644
+index 0559ec1a959fd57d16442c0999b6995429227c46..b08ae894976923e5fba4874e82b69eb8178e474f 100644
 --- a/content/browser/browser_main_loop.cc
 +++ b/content/browser/browser_main_loop.cc
 @@ -58,6 +58,9 @@
@@ -43037,7 +43300,17 @@ index 0559ec1a959fd57d16442c0999b6995429227c46..3ad4827461bae507020cf8ae5b0ffc70
  #include "build/chromecast_buildflags.h"
  #include "cc/base/histograms.h"
  #include "components/discardable_memory/service/discardable_shared_memory_manager.h"
-@@ -720,7 +723,8 @@ void BrowserMainLoop::PostCreateMainMessageLoop() {
+@@ -380,7 +383,8 @@ CreateMemoryPressureMonitor(const base::CommandLine& command_line) {
+   std::unique_ptr<memory_pressure::MultiSourceMemoryPressureMonitor> monitor;
+ 
+ #if BUILDFLAG(IS_APPLE) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_FUCHSIA) || \
+-    BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID)
++    BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID) || \
++    BUILDFLAG(IS_AROS)
+   monitor =
+       std::make_unique<memory_pressure::MultiSourceMemoryPressureMonitor>();
+ #endif
+@@ -720,7 +724,8 @@ void BrowserMainLoop::PostCreateMainMessageLoop() {
    // TODO(boliu): kSingleProcess check is a temporary workaround for
    // in-process Android WebView. crbug.com/503724 tracks proper fix.
    // Also check to see if a discardable memory manager was set (e.g. unit tests)
@@ -43047,7 +43320,7 @@ index 0559ec1a959fd57d16442c0999b6995429227c46..3ad4827461bae507020cf8ae5b0ffc70
        !base::DiscardableMemoryAllocator::HasInstance()) {
      base::DiscardableMemoryAllocator::SetInstance(
          discardable_memory::DiscardableSharedMemoryManager::Get());
-@@ -1349,6 +1353,22 @@ void BrowserMainLoop::ShutdownThreadsAndCleanUp() {
+@@ -1349,6 +1354,22 @@ void BrowserMainLoop::ShutdownThreadsAndCleanUp() {
      TRACE_EVENT0("shutdown", "BrowserMainLoop::Subsystem:PostDestroyThreads");
      parts_->PostDestroyThreads();
    }
@@ -44131,7 +44404,7 @@ index 410948963a049c056bc605867a9fa5866347c435..e80365c1b3cff6de0cd5dd0dd788b5f8
            GetProcess()->GetDeprecatedID(),
            browser_calc_origin_to_commit.value(),
 diff --git a/content/browser/renderer_host/render_process_host_impl.cc b/content/browser/renderer_host/render_process_host_impl.cc
-index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2b440fe26 100644
+index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..4dcc5e2b0d0b95609eaf9b4212520924175e0461 100644
 --- a/content/browser/renderer_host/render_process_host_impl.cc
 +++ b/content/browser/renderer_host/render_process_host_impl.cc
 @@ -59,6 +59,8 @@
@@ -44171,7 +44444,24 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
  // Stores the maximum number of renderer processes the content module can
  // create. Only applies if it is set to a non-zero value.
  size_t g_max_renderer_count_override = 0;
-@@ -1891,6 +1907,19 @@ bool RenderProcessHostImpl::IsMock() const {
+@@ -1510,6 +1526,16 @@ size_t RenderProcessHost::GetMaxRendererProcessCount() {
+   if (client_override)
+     return client_override;
+ 
++#if BUILDFLAG(IS_AROS)
++  // A renderer's memory is real memory, and what it took stays with the
++  // browser after it exits. One per 512 MiB of RAM, between 2 and 16.
++  static const size_t aros_limit = std::clamp<size_t>(
++      base::SysInfo::AmountOfTotalPhysicalMemory().InBytes() /
++          (512ull * 1024 * 1024),
++      2, 16);
++  return aros_limit;
++#endif
++
+ #if BUILDFLAG(IS_ANDROID)
+   // On Android we don't maintain a limit of renderer process hosts - we are
+   // happy with keeping a lot of these, as long as the number of live renderer
+@@ -1891,6 +1917,19 @@ bool RenderProcessHostImpl::IsMock() const {
  }
  
  bool RenderProcessHostImpl::Init() {
@@ -44191,7 +44481,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
    // calling Init() more than once does nothing, this makes it more convenient
    // for the view host which may not be sure in some cases
    if (IsInitializedAndNotDead())
-@@ -2222,6 +2251,12 @@ void RenderProcessHostImpl::MaybeNotifyVizOfRendererBlockStateChanged(
+@@ -2222,6 +2261,12 @@ void RenderProcessHostImpl::MaybeNotifyVizOfRendererBlockStateChanged(
  }
  
  void RenderProcessHostImpl::InitializeChannelProxy() {
@@ -44204,7 +44494,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
    scoped_refptr<base::SingleThreadTaskRunner> io_task_runner =
        GetIOThreadTaskRunner({});
  
-@@ -2312,6 +2347,12 @@ void RenderProcessHostImpl::InitializeSharedMemoryRegionsOnceChannelIsUp() {
+@@ -2312,6 +2357,12 @@ void RenderProcessHostImpl::InitializeSharedMemoryRegionsOnceChannelIsUp() {
  }
  
  void RenderProcessHostImpl::ResetChannelProxy() {
@@ -44217,7 +44507,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
    if (!channel_)
      return;
  
-@@ -3211,6 +3252,10 @@ ProcessLock RenderProcessHostImpl::GetProcessLock() const {
+@@ -3211,6 +3262,10 @@ ProcessLock RenderProcessHostImpl::GetProcessLock() const {
  }
  
  bool RenderProcessHostImpl::MayReuseHost() {
@@ -44228,7 +44518,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
    return GetContentClient()->browser()->MayReuseHost(this);
  }
  
-@@ -3765,6 +3810,28 @@ static void AppendCompositorCommandLineFlags(base::CommandLine* command_line) {
+@@ -3765,6 +3820,28 @@ static void AppendCompositorCommandLineFlags(base::CommandLine* command_line) {
      command_line->AppendSwitch(switches::kEnableMainFrameBeforeActivation);
  }
  
@@ -44257,7 +44547,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
  void RenderProcessHostImpl::AppendRendererCommandLine(
      base::CommandLine* command_line) {
    // Pass the process type first, so it shows first in process listings.
-@@ -3828,6 +3895,10 @@ void RenderProcessHostImpl::AppendRendererCommandLine(
+@@ -3828,6 +3905,10 @@ void RenderProcessHostImpl::AppendRendererCommandLine(
      command_line->AppendSwitch(switches::kDisallowV8FeatureFlagOverrides);
    }
  
@@ -44268,7 +44558,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
    if (features::IsTouchTextEditingRedesignEnabled()) {
      command_line->AppendSwitchASCII(
          blink::switches::kTouchTextSelectionStrategy,
-@@ -3875,6 +3946,10 @@ void RenderProcessHostImpl::PropagateBrowserCommandLineToRenderer(
+@@ -3875,6 +3956,10 @@ void RenderProcessHostImpl::PropagateBrowserCommandLineToRenderer(
  #if BUILDFLAG(IS_MAC)
        // Allow this to be set when invoking the browser and relayed along.
        sandbox::policy::switches::kEnableSandboxLogging,
@@ -44279,7 +44569,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
  #endif
        switches::kAllowCommandLinePlugins,
        switches::kAllowFileAccessFromFiles,
-@@ -4131,6 +4206,10 @@ const base::Process& RenderProcessHostImpl::GetProcess() {
+@@ -4131,6 +4216,10 @@ const base::Process& RenderProcessHostImpl::GetProcess() {
  }
  
  bool RenderProcessHostImpl::IsReady() {
@@ -44290,7 +44580,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
    // The process launch result (that sets GetHandle()) and the channel
    // connection (that sets channel_connected_) can happen in either order.
    return GetProcess().Handle() && channel_connected_;
-@@ -4217,7 +4296,21 @@ bool RenderProcessHostImpl::Shutdown(int exit_code) {
+@@ -4217,7 +4306,21 @@ bool RenderProcessHostImpl::Shutdown(int exit_code) {
  
    shutdown_exit_code_ = exit_code;
    shutdown_requested_ = true;
@@ -44312,7 +44602,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
  }
  
  bool RenderProcessHostImpl::ShutdownRequested() {
-@@ -4231,6 +4324,13 @@ bool RenderProcessHostImpl::FastShutdownIfPossible(
+@@ -4231,6 +4334,13 @@ bool RenderProcessHostImpl::FastShutdownIfPossible(
      bool ignore_keep_alive,
      bool ignore_pending_reuse,
      bool use_outermost_main_frame_check) {
@@ -44326,7 +44616,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
    base::UmaHistogramBoolean(
        "BrowserRenderProcessHost.FastShutdownIfPossible.Total", true);
  
-@@ -4340,6 +4440,10 @@ void RenderProcessHostImpl::OnAssociatedInterfaceRequest(
+@@ -4340,6 +4450,10 @@ void RenderProcessHostImpl::OnAssociatedInterfaceRequest(
  }
  
  void RenderProcessHostImpl::OnChannelConnected(int32_t peer_pid) {
@@ -44337,7 +44627,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
    channel_connected_ = true;
  
  #if BUILDFLAG(IS_MAC)
-@@ -4369,6 +4473,26 @@ void RenderProcessHostImpl::OnChannelConnected(int32_t peer_pid) {
+@@ -4369,6 +4483,26 @@ void RenderProcessHostImpl::OnChannelConnected(int32_t peer_pid) {
  }
  
  void RenderProcessHostImpl::OnChannelError() {
@@ -44364,7 +44654,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
    ChildProcessTerminationInfo info =
        GetChildTerminationInfo(true /* already_dead */);
    ProcessDied(info);
-@@ -4397,6 +4521,13 @@ base::SafeRef<RenderProcessHost> RenderProcessHostImpl::GetSafeRef() const {
+@@ -4397,6 +4531,13 @@ base::SafeRef<RenderProcessHost> RenderProcessHostImpl::GetSafeRef() const {
  }
  
  bool RenderProcessHostImpl::IsInitializedAndNotDead() {
@@ -44378,7 +44668,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
    return is_initialized_ && !is_dead_;
  }
  
-@@ -4649,7 +4780,14 @@ void RenderProcessHostImpl::Cleanup() {
+@@ -4649,7 +4790,14 @@ void RenderProcessHostImpl::Cleanup() {
    // notify all observers that the process has exited cleanly, even though it
    // will be destroyed a bit later. Observers shouldn't rely on this process
    // anymore.
@@ -44393,7 +44683,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
      // Populates Android-only fields and closes the underlying base::Process.
      ChildProcessTerminationInfo info = GetChildTerminationInfo(false);
      info.status = base::TERMINATION_STATUS_NORMAL_TERMINATION;
-@@ -4801,6 +4939,13 @@ RenderProcessHostImpl::StartRtpDump(bool incoming,
+@@ -4801,6 +4949,13 @@ RenderProcessHostImpl::StartRtpDump(bool incoming,
  }
  
  IPC::ChannelProxy* RenderProcessHostImpl::GetChannel() {
@@ -44407,7 +44697,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
    return channel_.get();
  }
  
-@@ -5695,6 +5840,129 @@ ChildProcessTerminationInfo RenderProcessHostImpl::GetChildTerminationInfo(
+@@ -5695,6 +5850,129 @@ ChildProcessTerminationInfo RenderProcessHostImpl::GetChildTerminationInfo(
    return info;
  }
  
@@ -44537,7 +44827,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
  void RenderProcessHostImpl::ProcessDied(
      const ChildProcessTerminationInfo& termination_info) {
    TRACE_EVENT0("content", "RenderProcessHostImpl::ProcessDied");
-@@ -5728,6 +5996,13 @@ void RenderProcessHostImpl::ProcessDied(
+@@ -5728,6 +6006,13 @@ void RenderProcessHostImpl::ProcessDied(
    // when the process is respawned after a crash.
    did_update_renderer_locked_state_ = false;
  
@@ -44551,7 +44841,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
    UpdateProcessPriority();
  
    // RenderProcessExited relies on the exit code set during shutdown.
-@@ -5775,6 +6050,36 @@ void RenderProcessHostImpl::FastShutdown() {
+@@ -5775,6 +6060,36 @@ void RenderProcessHostImpl::FastShutdown() {
    // to fast shutdown.
    fast_shutdown_started_ = true;
  
@@ -44588,7 +44878,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
    // Tell observers that the process exited cleanly, even though it will be
    // destroyed a little bit later. Observers shouldn't rely on this process
    // anymore.
-@@ -5783,6 +6088,7 @@ void RenderProcessHostImpl::FastShutdown() {
+@@ -5783,6 +6098,7 @@ void RenderProcessHostImpl::FastShutdown() {
    termination_info.exit_code = 0;
  
    ProcessDied(termination_info);
@@ -44596,7 +44886,7 @@ index 22bf8ff11537d76fe5777f7a74c5fdb7b7d89a42..64eb83f57ba89f6e5f9323b8c0e4bbc2
  }
  
  void RenderProcessHostImpl::ResetIPC() {
-@@ -6116,6 +6422,16 @@ void RenderProcessHostImpl::SendProcessStateToRenderer() {
+@@ -6116,6 +6432,16 @@ void RenderProcessHostImpl::SendProcessStateToRenderer() {
  }
  
  void RenderProcessHostImpl::OnProcessLaunched() {
@@ -48251,7 +48541,7 @@ index a87b06a928f755e089a24b3938c5cbaa9b6da43b..7de3ec2f78d6207c9fcfc410e8b5bf15
  
    void Unmap(base::span<uint8_t> mapping) override {
 diff --git a/gin/isolate_holder.cc b/gin/isolate_holder.cc
-index 9157a6b0208b0758df92b3323c0f379b0adc109f..23f889da36b71f1a5766e7fc5fb499eacbddc5e8 100644
+index 9157a6b0208b0758df92b3323c0f379b0adc109f..9cf54c0f3b0ca1dfb67d16f752a37e3dd482b1be 100644
 --- a/gin/isolate_holder.cc
 +++ b/gin/isolate_holder.cc
 @@ -8,6 +8,7 @@
@@ -48262,7 +48552,7 @@ index 9157a6b0208b0758df92b3323c0f379b0adc109f..23f889da36b71f1a5766e7fc5fb499ea
  #include <memory>
  #include <optional>
  #include <utility>
-@@ -192,6 +193,24 @@ IsolateHolder::getDefaultIsolateParams() {
+@@ -192,6 +193,31 @@ IsolateHolder::getDefaultIsolateParams() {
    params->constraints.ConfigureDefaults(
        base::SysInfo::AmountOfTotalPhysicalMemory().InBytes(),
        base::SysInfo::AmountOfVirtualMemory().InBytes());
@@ -48279,7 +48569,14 @@ index 9157a6b0208b0758df92b3323c0f379b0adc109f..23f889da36b71f1a5766e7fc5fb499ea
 +    constexpr size_t kMiB = 1024 * 1024;
 +    size_t code_range = static_cast<size_t>(
 +        base::SysInfo::AmountOfTotalPhysicalMemory().InBytes() / 32);
-+    code_range = std::clamp(code_range, 128 * kMiB, 512 * kMiB);
++    // The reservation is physical memory. A machine with 3 GiB or less
++    // cannot give up 128 MiB of it before the first page is loaded.
++    const size_t floor =
++        base::SysInfo::AmountOfTotalPhysicalMemory().InBytes() <=
++                3072ull * kMiB
++            ? 64 * kMiB
++            : 128 * kMiB;
++    code_range = std::clamp(code_range, floor, 512 * kMiB);
 +    code_range &= ~(kMiB - 1);
 +    params->constraints.set_code_range_size_in_bytes(code_range);
 +  }
@@ -53893,6 +54190,72 @@ index 4a7a7b0c431d209a767d7f51c5f63945660807e0..d0be146e6295a504e9a00c3b16e0c474
    }
    return true;
  }
+diff --git a/mojo/public/cpp/bindings/lib/sync_call_restrictions.cc b/mojo/public/cpp/bindings/lib/sync_call_restrictions.cc
+index 5ff7d4a55cea358c808ff3448e41310b6107c12e..32e433b5e057e39c23c9454a1713e81089d08eb8 100644
+--- a/mojo/public/cpp/bindings/lib/sync_call_restrictions.cc
++++ b/mojo/public/cpp/bindings/lib/sync_call_restrictions.cc
+@@ -11,8 +11,15 @@
+ #include "base/synchronization/lock.h"
+ #include "base/threading/sequence_local_storage_map.h"
+ #include "base/threading/sequence_local_storage_slot.h"
++#include "build/build_config.h"
+ #include "mojo/public/c/system/core.h"
+ 
++#if BUILDFLAG(IS_AROS)
++#include <atomic>
++
++#include "base/aros/process_local.h"
++#endif
++
+ namespace mojo {
+ 
+ namespace {
+@@ -20,6 +27,13 @@ namespace {
+ // Sync call interrupts are enabled by default.
+ bool g_enable_sync_call_interrupts = true;
+ 
++#if BUILDFLAG(IS_AROS)
++// The browser and its children share this image. Only the logical process
++// that disabled interrupts (the browser) waits exclusively; a child that did
++// would never be woken when the other end of its interface goes away.
++std::atomic<uint64_t> g_interrupts_disabled_by{0};
++#endif
++
+ #if ENABLE_SYNC_CALL_RESTRICTIONS
+ 
+ class GlobalSyncCallSettings {
+@@ -116,16 +130,31 @@ void SyncCallRestrictions::DecreaseScopedAllowCount() {
+ 
+ // static
+ void SyncCallRestrictions::DisableSyncCallInterrupts() {
++#if BUILDFLAG(IS_AROS)
++  g_interrupts_disabled_by.store(base::aros::CurrentProcessIdentity(),
++                                 std::memory_order_relaxed);
++#else
+   g_enable_sync_call_interrupts = false;
++#endif
+ }
+ 
+ // static
+ void SyncCallRestrictions::EnableSyncCallInterruptsForTesting() {
++#if BUILDFLAG(IS_AROS)
++  g_interrupts_disabled_by.store(0, std::memory_order_relaxed);
++#endif
+   g_enable_sync_call_interrupts = true;
+ }
+ 
+ // static
+ bool SyncCallRestrictions::AreSyncCallInterruptsEnabled() {
++#if BUILDFLAG(IS_AROS)
++  const uint64_t owner =
++      g_interrupts_disabled_by.load(std::memory_order_relaxed);
++  if (owner && base::aros::CurrentProcessIdentity() == owner) {
++    return false;
++  }
++#endif
+   return g_enable_sync_call_interrupts;
+ }
+ 
 diff --git a/mojo/public/cpp/bindings/receiver.h b/mojo/public/cpp/bindings/receiver.h
 index 731c6a67b11dfc510cf3835ede4fd9fb4b52796f..1d56536630359ff816cba53f427dbbbacb63cf01 100644
 --- a/mojo/public/cpp/bindings/receiver.h
@@ -61431,6 +61794,44 @@ index f6070712991c1267775f63be1d68d07ebedbdaae..e99991a956777581cd9ddc1259fb0112
    // None of the code executed while holding the`lock_` should allocate memory;
    // if it does, it may trigger an OOM and end up in a deadlock.
    base::AutoLock auto_lock(instance.lock_);
+diff --git a/third_party/blink/renderer/controller/javascript_call_stack_generator.cc b/third_party/blink/renderer/controller/javascript_call_stack_generator.cc
+index ae3d1ab0887999458d713a51e5b88c4f3e1e58a6..c8b7e0279a63c7674460cb35b23b115d76785391 100644
+--- a/third_party/blink/renderer/controller/javascript_call_stack_generator.cc
++++ b/third_party/blink/renderer/controller/javascript_call_stack_generator.cc
+@@ -4,17 +4,33 @@
+ 
+ #include "third_party/blink/renderer/controller/javascript_call_stack_generator.h"
+ 
++#include "build/build_config.h"
+ #include "third_party/blink/renderer/controller/javascript_call_stack_collector.h"
+ #include "third_party/blink/renderer/platform/wtf/functional.h"
+ 
++#if BUILDFLAG(IS_AROS)
++#include "base/aros/process_local.h"
++#endif
++
+ namespace blink {
+ 
+ namespace {
+ 
++#if BUILDFLAG(IS_AROS)
++struct JavaScriptCallStackGeneratorTag {};
++#endif
++
+ JavaScriptCallStackGenerator& GetJavaScriptCallStackGenerator() {
++#if BUILDFLAG(IS_AROS)
++  // One per logical renderer: they share this image, and a receiver bound on
++  // one renderer's I/O thread must not be rebound from another's.
++  return base::aros::ProcessLocalValue<JavaScriptCallStackGenerator,
++                                       JavaScriptCallStackGeneratorTag>();
++#else
+   DEFINE_THREAD_SAFE_STATIC_LOCAL(JavaScriptCallStackGenerator,
+                                   javascript_call_stack_generator, ());
+   return javascript_call_stack_generator;
++#endif
+ }
+ 
+ }  // namespace
 diff --git a/third_party/blink/renderer/core/BUILD.gn b/third_party/blink/renderer/core/BUILD.gn
 index 056bd22809479eac64251cfc67f37336c4438424..78c23a72f02e13971ae9058285cb5ac2378793fd 100644
 --- a/third_party/blink/renderer/core/BUILD.gn

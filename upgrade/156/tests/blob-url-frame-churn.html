@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>blob url churn: running</title>
+<p id="o">running</p>
+<script>
+// Frames that register blob addresses in a tight loop are removed and replaced
+// while they run. The page must keep answering: the counter below has to keep
+// moving and the title has to reach "DONE". A browser that shows "Page
+// Unresponsive" here, or stops counting, fails.
+const ROUNDS = 400, LIVE = 6;
+const child = `<script>
+  let n = 0;
+  function spin() {
+    for (let i = 0; i < 20; i++) {
+      const u = URL.createObjectURL(new Blob(['x' + n++]));
+      if (n % 3) URL.revokeObjectURL(u);
+    }
+    parent.postMessage(n, '*');
+    setTimeout(spin, 0);
+  }
+  spin();
+<\/script>`;
+let round = 0, calls = 0;
+const frames = [];
+addEventListener('message', e => { calls += 20; });
+function add() {
+  const f = document.createElement('iframe');
+  f.style.cssText = 'width:60px;height:30px';
+  // Alternate same-origin and sandboxed (opaque origin) frames.
+  if (round % 2) f.sandbox = 'allow-scripts';
+  f.srcdoc = child;
+  document.body.appendChild(f);
+  frames.push(f);
+}
+function step() {
+  if (frames.length >= LIVE) {
+    const f = frames.splice(Math.floor(Math.random() * frames.length), 1)[0];
+    if (round % 5 == 0) { f.src = 'about:blank'; setTimeout(() => f.remove(), 200); } else f.remove();
+  }
+  add();
+  round++;
+  document.getElementById('o').textContent = 'round ' + round + ' of ' + ROUNDS + ', calls ' + calls;
+  if (round < ROUNDS) setTimeout(step, 5 + Math.random() * 25);
+  else { frames.forEach(f => f.remove()); document.title = 'BLOB CHURN DONE ' + calls; }
+}
+for (let i = 0; i < LIVE; i++) add();
+step();
+</script>
