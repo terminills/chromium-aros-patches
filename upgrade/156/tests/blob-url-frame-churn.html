@@ -5,7 +5,7 @@
 <script>
 // Frames that register blob addresses in a tight loop are removed and replaced
 // while they run. The page must keep answering: the counter below has to keep
-// moving and the title has to reach "DONE". A browser that shows "Page
+// moving and the title has to reach "DONE" with a call count above zero. A browser that shows "Page
 // Unresponsive" here, or stops counting, fails.
 const ROUNDS = 400, LIVE = 6;
 const child = `<script>
@@ -41,7 +41,11 @@ function step() {
   round++;
   document.getElementById('o').textContent = 'round ' + round + ' of ' + ROUNDS + ', calls ' + calls;
   if (round < ROUNDS) setTimeout(step, 5 + Math.random() * 25);
-  else { frames.forEach(f => f.remove()); document.title = 'BLOB CHURN DONE ' + calls; }
+  else {
+    frames.forEach(f => f.remove());
+    // The frames report every 20 registrations. None at all means their scripts never ran: not a pass.
+    document.title = calls ? 'BLOB CHURN DONE ' + calls : 'BLOB CHURN FAILED: the frames never reported';
+  }
 }
 for (let i = 0; i < LIVE; i++) add();
 step();

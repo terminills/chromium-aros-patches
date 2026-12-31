@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>frame rotation: 0</title>
+<p id="o">starting</p>
+<div id="slots"></div>
+<script>
+// Long-session test: four frames are replaced in turn, one every two seconds, the way rotating adverts are.
+// Each frame holds about 8 MB of script data, draws on a canvas and decodes an image. Nothing outside the
+// frames keeps a reference to them, so memory in use should level off; if it climbs without end, finished
+// frames are not being released.
+const SLOTS = 4;
+const child = `<canvas id=c width=300 height=250></canvas><img id=i width=64 height=64><script>
+  const hold = []; for (let k = 0; k < 8; k++) { const a = new Float64Array(131072); a.fill(Math.random()); hold.push(a); }
+  const x = c.getContext('2d'); let t = 0;
+  function draw() { x.fillStyle = 'hsl(' + (t++ % 360) + ',70%,50%)'; x.fillRect(0, 0, 300, 250); x.fillStyle = '#000';
+    x.fillText('frame ' + parent.rotations + ' tick ' + t + ' held ' + hold.length, 10, 20); requestAnimationFrame(draw); }
+  draw();
+  const k = document.createElement('canvas'); k.width = k.height = 256; const kx = k.getContext('2d');
+  for (let y = 0; y < 256; y += 8) for (let z = 0; z < 256; z += 8) { kx.fillStyle = 'rgb(' + (Math.random()*255|0) + ',' + y + ',' + z + ')'; kx.fillRect(z, y, 8, 8); }
+  i.src = k.toDataURL();
+  setInterval(() => { hold.push(new Float64Array(1024)); if (hold.length > 64) hold.splice(8, 1); }, 100);
+<\/script>`;
+var rotations = 0;
+const frames = [];
+function make() { const f = document.createElement('iframe'); f.width = 320; f.height = 330; f.srcdoc = child; return f; }
+for (let s = 0; s < SLOTS; s++) { const f = make(); frames.push(f); document.getElementById('slots').appendChild(f); }
+setInterval(() => {
+  const s = rotations % SLOTS, old = frames[s], f = make();
+  old.replaceWith(f); frames[s] = f; rotations++;
+  document.title = 'frame rotation: ' + rotations;
+  document.getElementById('o').textContent = rotations + ' frames replaced, ' + Math.round(performance.now() / 60000) + ' min';
+}, 2000);
+</script>
