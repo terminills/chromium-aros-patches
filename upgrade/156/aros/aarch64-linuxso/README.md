@@ -11,6 +11,9 @@ x86-64 JUMP_SLOT semantics. Then apply, in this order:
 - `0005-glibc-data-symbols.patch`: `program_invocation_short_name` and
   `__stack_chk_guard`.
 - `0006-relr-relocations.patch`: packed relative relocations (RELR).
+- `0007-glibc-calls.patch`: further glibc calls, among them
+  `dl_iterate_phdr` and the fortified variants.
+- `0008-aarch64-indirect-functions.patch`: IRELATIVE relocations on AArch64.
 
 The surrounding OS/SDK prerequisites described in
 this branch still apply. These patches do not replace a complete OS checkout.
