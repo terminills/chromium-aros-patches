@@ -168,7 +168,7 @@ index 97ab4cc1d55ae6762b9a58e61e69a683cf299dab..a7d9258a9023b2177c7a2eae116b9958
                 '-m', 'DAWN_COMMIT_HASH',
                 '-s', 'src/third_party/dawn',
 diff --git a/base/BUILD.gn b/base/BUILD.gn
-index 9569528f10db05a50e9f5f37ae6eb7828a3f9077..55a7ab11bd6f98e300f9af4776cff3847d6b7029 100644
+index 9569528f10db05a50e9f5f37ae6eb7828a3f9077..b4878a2d56578adee57269d3c92a53ccb37ffc1f 100644
 --- a/base/BUILD.gn
 +++ b/base/BUILD.gn
 @@ -1088,6 +1088,25 @@ component("base") {
@@ -240,7 +240,7 @@ index 9569528f10db05a50e9f5f37ae6eb7828a3f9077..55a7ab11bd6f98e300f9af4776cff384
    }
  
    if (is_posix || is_fuchsia) {
-@@ -1749,30 +1791,67 @@ component("base") {
+@@ -1749,30 +1791,69 @@ component("base") {
    }
  
    if ((is_posix && !is_ios) || is_fuchsia) {
@@ -281,6 +281,8 @@ index 9569528f10db05a50e9f5f37ae6eb7828a3f9077..55a7ab11bd6f98e300f9af4776cff384
 +    if (is_aros) {
 +      sources += [
 +        "aros/crash_annotations.cc",
++        "aros/descriptor_program.cc",
++        "aros/descriptor_program.h",
 +        "aros/crash_annotations.h",
 +        "aros/in6addr.cc",
 +        "aros/initial_command_line.h",
@@ -322,7 +324,7 @@ index 9569528f10db05a50e9f5f37ae6eb7828a3f9077..55a7ab11bd6f98e300f9af4776cff384
    }
  
    if (is_posix && !is_ios) {
-@@ -2443,6 +2522,13 @@ component("base") {
+@@ -2443,6 +2524,13 @@ component("base") {
      ]
    }
  
@@ -336,7 +338,7 @@ index 9569528f10db05a50e9f5f37ae6eb7828a3f9077..55a7ab11bd6f98e300f9af4776cff384
    if (use_epoll) {
      sources += [
        "message_loop/message_pump_epoll.cc",
-@@ -2453,9 +2539,19 @@ component("base") {
+@@ -2453,9 +2541,19 @@ component("base") {
    # Android and MacOS have their own custom shared memory handle
    # implementations. e.g. due to supporting both POSIX and native handles.
    if (is_posix && !is_android && !is_apple) {
@@ -358,7 +360,7 @@ index 9569528f10db05a50e9f5f37ae6eb7828a3f9077..55a7ab11bd6f98e300f9af4776cff384
        "version_info/nix/version_extra_utils.cc",
        "version_info/nix/version_extra_utils.h",
      ]
-@@ -4262,11 +4358,18 @@ test("base_unittests") {
+@@ -4262,11 +4360,18 @@ test("base_unittests") {
    deps += [ "//build/rust:cxx_cppdeps" ]
  
    data_deps = [
@@ -379,7 +381,7 @@ index 9569528f10db05a50e9f5f37ae6eb7828a3f9077..55a7ab11bd6f98e300f9af4776cff384
  
    if (is_win || is_linux) {
      data_deps += [ "//base/allocator:system_allocator_test_helper" ]
-@@ -4845,6 +4948,21 @@ proto_library("protobuf_hardening_test_support") {
+@@ -4845,6 +4950,21 @@ proto_library("protobuf_hardening_test_support") {
    generate_python = false
  }
  
@@ -3273,6 +3275,98 @@ index 0000000000000000000000000000000000000000..758158807fc9d717ac074a61cb6bb2e6
 +BASE_EXPORT bool DebugFlagEnabled(const char* name);
 +}
 +#endif
+diff --git a/base/aros/descriptor_program.cc b/base/aros/descriptor_program.cc
+new file mode 100644
+index 0000000000000000000000000000000000000000..91d9c05819c9d731daa3a1efbf1724d9204ab4e8
+--- /dev/null
++++ b/base/aros/descriptor_program.cc
+@@ -0,0 +1,63 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++#include "base/aros/descriptor_program.h"
++
++#include <atomic>
++
++#include <aros/libcall.h>
++#include <exec/libraries.h>
++#include <exec/tasks.h>
++#include <proto/exec.h>
++
++namespace base::aros {
++namespace {
++
++std::atomic<struct Task*> g_owner{nullptr};
++std::atomic<struct Library*> g_fd_base{nullptr};
++std::atomic<bool> g_fd_looked_up{false};
++
++// FD_ThreadAttach() is vector 15 of fd.library 52. It is called by number so
++// that the engine also builds against an SDK that does not declare it.
++struct Library* FdBase52() {
++  if (!g_fd_looked_up.load(std::memory_order_acquire)) {
++    struct Library* base =
++        OpenLibrary(reinterpret_cast<CONST_STRPTR>("fd.library"), 52);
++    struct Library* expected = nullptr;
++    if (base && !g_fd_base.compare_exchange_strong(expected, base)) {
++      CloseLibrary(base);
++    }
++    g_fd_looked_up.store(true, std::memory_order_release);
++  }
++  return g_fd_base.load(std::memory_order_acquire);
++}
++
++LONG ThreadAttach(struct Library* FDBase, struct Task* parent) {
++  return AROS_LC1(LONG, FD_ThreadAttach,
++                  AROS_LCA(struct Task*, parent, A0),
++                  struct Library*, FDBase, 15, FD);
++}
++
++}  // namespace
++
++void JoinDescriptorProgram() {
++  struct Task* me = FindTask(nullptr);
++  struct Task* owner = nullptr;
++  if (g_owner.compare_exchange_strong(owner, me) || owner == me) {
++    return;
++  }
++  if (struct Library* base = FdBase52()) {
++    ThreadAttach(base, owner);
++  }
++}
++
++void LeaveDescriptorProgram() {
++  if (g_owner.load(std::memory_order_acquire) == FindTask(nullptr)) {
++    return;
++  }
++  if (struct Library* base = FdBase52()) {
++    ThreadAttach(base, nullptr);
++  }
++}
++
++}  // namespace base::aros
+diff --git a/base/aros/descriptor_program.h b/base/aros/descriptor_program.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..1cab3587b63fcaea97b2d82ef9150447aecd817c
+--- /dev/null
++++ b/base/aros/descriptor_program.h
+@@ -0,0 +1,17 @@
++// Copyright 2026 The Chromium Authors
++// Use of this source code is governed by a BSD-style license that can be
++// found in the LICENSE file.
++#ifndef BASE_AROS_DESCRIPTOR_PROGRAM_H_
++#define BASE_AROS_DESCRIPTOR_PROGRAM_H_
++#include "base/base_export.h"
++namespace base::aros {
++// From fd.library 52 on, descriptor numbers belong to a program. The browser
++// and its children hand each other descriptor numbers, so every task of a
++// child joins the browser's program. The first caller is the browser's main
++// task and becomes the program the others join. Does nothing with an older
++// fd.library, where numbers are system-wide.
++BASE_EXPORT void JoinDescriptorProgram();
++// For a task that is about to end.
++BASE_EXPORT void LeaveDescriptorProgram();
++}  // namespace base::aros
++#endif
 diff --git a/base/aros/in6addr.cc b/base/aros/in6addr.cc
 new file mode 100644
 index 0000000000000000000000000000000000000000..bd4bb0e20932f719f607a7e06ba42855daee930e
@@ -4909,7 +5003,7 @@ index 389eecbd79c62d781107b4c1c78cf2e7db9387a2..7e2b66fc9ae6b42f1938120b5402ffd9
  
  #endif  // BASE_BASE_SWITCHES_H_
 diff --git a/base/command_line.cc b/base/command_line.cc
-index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..288e4dc1bfe689f0fac01dbf70f248b369540ba2 100644
+index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..5b718caf1377029d2b4aba254e1e13f7fa009396 100644
 --- a/base/command_line.cc
 +++ b/base/command_line.cc
 @@ -4,9 +4,18 @@
@@ -4941,13 +5035,14 @@ index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..288e4dc1bfe689f0fac01dbf70f248b3
  #include "base/notreached.h"
  #include "base/numerics/checked_math.h"
  #include "base/strings/strcat.h"
-@@ -24,7 +36,16 @@
+@@ -24,7 +36,17 @@
  #include "base/strings/string_tokenizer.h"
  #include "base/strings/string_util.h"
  #include "base/strings/utf_string_conversions.h"
 -#include "build/build_config.h"
 +#if BUILDFLAG(IS_AROS)
 +#include "base/synchronization/lock.h"
++#include "base/aros/descriptor_program.h"
 +#include "base/aros/process_local.h"
 +#endif
 +
@@ -4959,7 +5054,7 @@ index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..288e4dc1bfe689f0fac01dbf70f248b3
  
  #if BUILDFLAG(IS_WIN)
  #include <windows.h>
-@@ -36,10 +57,66 @@
+@@ -36,10 +58,66 @@
  
  namespace base {
  
@@ -5026,11 +5121,12 @@ index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..288e4dc1bfe689f0fac01dbf70f248b3
  DuplicateSwitchHandler* g_duplicate_switch_handler = nullptr;
  
  constexpr CommandLine::CharType kSwitchTerminator[] = FILE_PATH_LITERAL("--");
-@@ -264,13 +341,29 @@ void CommandLine::InitUsingArgvForTesting(int argc, const char* const* argv) {
+@@ -264,13 +342,30 @@ void CommandLine::InitUsingArgvForTesting(int argc, const char* const* argv) {
  
  // static
  bool CommandLine::Init(int argc, const char* const* argv) {
 +#if BUILDFLAG(IS_AROS)
++  aros::JoinDescriptorProgram();
 +  auto& registry = GetCommandLineProcessRegistry();
 +  AutoLock lock(registry.lock);
 +  CommandLine*& command_line =
@@ -5056,7 +5152,7 @@ index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..288e4dc1bfe689f0fac01dbf70f248b3
    current_process_commandline_ = new CommandLine(NO_PROGRAM);
  #if BUILDFLAG(IS_WIN)
    current_process_commandline_->ParseFromString(::GetCommandLineW());
-@@ -279,6 +372,7 @@ bool CommandLine::Init(int argc, const char* const* argv) {
+@@ -279,6 +374,7 @@ bool CommandLine::Init(int argc, const char* const* argv) {
    UNSAFE_BUFFERS(current_process_commandline_->InitFromArgv(argc, argv));
  #else
  #error Unsupported platform
@@ -5064,11 +5160,12 @@ index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..288e4dc1bfe689f0fac01dbf70f248b3
  #endif
  
    return true;
-@@ -286,35 +380,179 @@ bool CommandLine::Init(int argc, const char* const* argv) {
+@@ -286,35 +382,180 @@ bool CommandLine::Init(int argc, const char* const* argv) {
  
  // static
  bool CommandLine::Init(const StringVector& argv) {
 +#if BUILDFLAG(IS_AROS)
++  aros::JoinDescriptorProgram();
 +  auto& registry = GetCommandLineProcessRegistry();
 +  AutoLock lock(registry.lock);
 +  CommandLine*& command_line = registry.command_lines[GetETaskID(FindTask(nullptr))];
@@ -5244,7 +5341,7 @@ index 3a95f227d419ebe02319c065f3cdedf2a65c69a4..288e4dc1bfe689f0fac01dbf70f248b3
  // static
  CommandLine CommandLine::FromArgvWithoutProgram(const StringVector& argv) {
    CommandLine cmd(NO_PROGRAM);
-@@ -438,11 +676,10 @@ void CommandLine::AppendSwitchNative(std::string_view switch_string,
+@@ -438,11 +679,10 @@ void CommandLine::AppendSwitchNative(std::string_view switch_string,
  #if BUILDFLAG(ENABLE_COMMANDLINE_SEQUENCE_CHECKS)
    sequence_checker_.Check();
  #endif
@@ -13613,13 +13710,14 @@ index 0000000000000000000000000000000000000000..2d2f546b43a222094f70e46a853bed41
 +#endif  // BASE_THREADING_AROS_CODEC_THREAD_PLACEMENT_H_
 diff --git a/base/threading/aros_native_task.cc b/base/threading/aros_native_task.cc
 new file mode 100644
-index 0000000000000000000000000000000000000000..a7d63ce851e4278fc4b27cdaf6657fc59701d63e
+index 0000000000000000000000000000000000000000..6e74ea203aabcd3259ab536b320b1a6362994b97
 --- /dev/null
 +++ b/base/threading/aros_native_task.cc
-@@ -0,0 +1,202 @@
+@@ -0,0 +1,205 @@
 +// Copyright 2026 The Chromium Authors. All rights reserved.
 +// Use of this source code is governed by a BSD-style license that can be
 +// found in the LICENSE file.
++#include "base/aros/descriptor_program.h"
 +#include "aros_native_task.h"
 +#include <exec/memory.h>
 +#include <exec/semaphores.h>
@@ -13670,6 +13768,7 @@ index 0000000000000000000000000000000000000000..a7d63ce851e4278fc4b27cdaf6657fc5
 +  auto* control = static_cast<ArosPlatformTask*>(FindTask(nullptr)->tc_UserData);
 +  ObtainSemaphore(&control->gate);
 +  ReleaseSemaphore(&control->gate);
++  ::base::aros::JoinDescriptorProgram();
 +  void (*enter[8])() = {};
 +  void (*leave[8])() = {};
 +  unsigned count = 0;
@@ -13693,6 +13792,7 @@ index 0000000000000000000000000000000000000000..a7d63ce851e4278fc4b27cdaf6657fc5
 +  current_native_task = nullptr;
 +  TASK_TRACE("CRT leave");
 +  while (count) { --count; if (leave[count]) leave[count](); }
++  ::base::aros::LeaveDescriptorProgram();
 +  ObtainSemaphore(&control->gate);
 +  TASK_TRACE("finished");
 +  control->finished = true;

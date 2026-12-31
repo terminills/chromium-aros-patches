@@ -5,6 +5,35 @@ contains reproducible prerequisites while the main AROS patch queue is migrated.
 It is not a finished browser or CEF binary release. The root `PINS`, `EXPORT.json`
 and patch queues still describe the retained Chromium 124 baseline.
 
+## x86-64 release candidate 5 — 2026-12-31 UTC
+
+`Chromium-156.0.8078.96-AROS-x86_64-rc5.zip` replaces candidate 4. Details are
+in [the snapshot notes](snapshot/README.md).
+
+- It starts on AROS built from master of 30 December 2026 and later. From
+  `fd.library` 52 descriptor numbers belong to a program, and candidates 1 to 4
+  stopped at start there: `scoped_file.cc:70`, "Bad file number", Software
+  Failure requesters and a grey window. The same engine still runs on older
+  systems.
+- The launcher from
+  [aros-web](https://github.com/terminills/aros-web/tree/main/tools/Chromium)
+  that keeps an address whole (`=`, `?`, `&`). A profile is now named with the
+  `PROFILE` keyword.
+
+The same engine file was run on four systems. A Ryzen 9 3950X with a Radeon
+RX 9060 XT and AROS of 22 December (`fd.library` 51): hardware accelerated,
+a YouTube video plays, `tests/cast-lookups.html` reaches 600,
+`tests/blob-url-frame-churn.html` completes. QEMU with AROS of 27 December,
+non-SMP (`fd.library` 51), and QEMU with AROS at `5f735eb7b9`
+(`posixc.library` 0.59, `fd.library` 52) and `d85e010f8f` (0.61), where
+candidate 4 fails: the browser starts and loads pages on each. With the new
+library only start-up and a few sites have been run, all in QEMU.
+`tests/webrtc-loopback.html`, new, passes with both libraries.
+`tests/frame-rotation-soak.html`, new, ran for three hours in QEMU with 4 GB
+on candidate 4's engine at a steady 1.9 GB. Still open: a page with rotating
+adverts left open for eight hours grew to 14 GB on a 128 GB machine and then
+stopped responding.
+
 ## x86-64 release candidate 4 — 2026-12-30 UTC
 
 `Chromium-156.0.8078.96-AROS-x86_64-rc4.zip` replaces candidate 3. Details are

@@ -41,6 +41,34 @@ with `cast:` URLs. Open it as a `file:` URL (the Presentation API needs a
 secure context). Before the change the browser failed within the first few
 dozen requests on x86-64; with it the page reaches "CAST DONE 600".
 
+## Changes of 2026-12-31 for x86-64 release candidate 5
+
+Only `src.patch` changed; all 22 patches replay to the trees in the manifest.
+
+AROS master of 2026-12-30 (`fd.library` 52, `posixc.library` 0.58) gives each
+program its own descriptor numbers. A program is a task together with the
+tasks it creates that have no CLI; a process with a CLI is a program of its
+own. Chromium's child processes are started with a CLI, and the browser passes
+them descriptor numbers on the command line and over the IPC channel, so a
+child closed, read or polled numbers that meant nothing in its own table:
+`base/files/scoped_file.cc:70`, `Check failed: 0 == ret. : Bad file number`.
+
+`base/aros/descriptor_program.{h,cc}`: every task of a child calls
+`FD_ThreadAttach()` for the browser's main task and so uses the browser's
+table. Process main tasks do it from `CommandLine::Init()`, threads from the
+native task entry in `base/threading/aros_native_task.cc`, and a thread
+detaches before it ends. The call is made by vector number and only when
+`fd.library` 52 opens, so the engine builds against an SDK from before the
+change and does nothing on a system from before it, where numbers are
+system-wide.
+
+`posixc.library` 0.58 also removes `select()` and `pselect()` from its vector
+table. The engine holds one call of the old `select()` entry, in
+`webrtc::PhysicalSocketServer::WaitSelect()`. `tests/webrtc-loopback.html`
+(two peer connections in one page, 200 messages over a data channel) passes
+with `fd.library` 51 and 52, so that path does not reach it; whether any other
+WebRTC path does is not known. `v8.library` was not examined.
+
 ## Changes of 2026-12-30 for x86-64 release candidate 4
 
 Only `src.patch` changed; all 22 patches replay to the trees in the manifest.
